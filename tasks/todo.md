@@ -23,9 +23,9 @@
 - [x] Checkpoint 3
 
 ## Fase 4: Packaging, FreeDesktop & Atomic Repo Transactions *(Block 2)*
-- [ ] Task 4.1: `desktop.py`, `pkgbuild.py` (escaped fields, `chrome-sandbox` `0755`, AppImage wrapper) + TDD tests
-- [ ] Task 4.2: `pacman.py`, `repo.py` (direct `*.db.tar.gz`, real `[myapps]`-only sync config, 2-phase tx + rollback) + TDD tests
-- [ ] Checkpoint 4 + `/handoff` #2
+- [x] Task 4.1: `desktop.py`, `pkgbuild.py` (escaped fields, `chrome-sandbox` `0755`, AppImage wrapper) + TDD tests
+- [x] Task 4.2: `pacman.py`, `repo.py` (direct `*.db.tar.gz`, real `[myapps]`-only sync config, 2-phase tx + rollback) + TDD tests
+- [x] Checkpoint 4 + `/handoff` #2
 
 ## Fase 5: Process Guard, Keyring & Hardened Factory Reset *(Block 3)*
 - [ ] Task 5.1: `procs.py`, `keyring.py` + TDD tests `[parallel with 4.2]`
