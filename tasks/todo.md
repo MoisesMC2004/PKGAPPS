@@ -5,10 +5,10 @@
 - [x] Task 0.2: Commit `docs/CAPABILITY-MAP.md`, `docs/SPEC.md`, `docs/decisions/ADR-001..008.md`, `tasks/plan.md`, `tasks/todo.md`
 
 ## Fase 1: Core Types, Atomic State & Versioning
-- [ ] Task 1.1: `core-types` (`models`, `errors`, `config`, `logging_util`, `validation`) + TDD tests
-- [ ] Task 1.2: `state-store` (`state.py`, `flock`, atomic write, `pin_icon`, `sources.conf` migration) + TDD tests `[parallel with 1.3]`
-- [ ] Task 1.3: `versioning` (`versioning.py`, 4+ digits, ALPM prereleases, `vercmp`, monotonic fallback) + TDD tests `[parallel with 1.2]`
-- [ ] Checkpoint 1: Full tests + `compileall` + `/ponytail-review` + `/deslop` + `/verification-before-completion`
+- [x] Task 1.1: `core-types` (`models`, `errors`, `config`, `logging_util`, `validation`) + TDD tests
+- [x] Task 1.2: `state-store` (`state.py`, `flock`, atomic write, `pin_icon`, `sources.conf` migration) + TDD tests `[parallel with 1.3]`
+- [x] Task 1.3: `versioning` (`versioning.py`, 4+ digits, ALPM prereleases, `vercmp`, monotonic fallback) + TDD tests `[parallel with 1.2]`
+- [x] Checkpoint 1: Full tests + `compileall` + `/ponytail-review` + `/deslop` + `/verification-before-completion`
 
 ## Fase 2: Network Client & Multi-Platform Release Resolver
 - [ ] Task 2.1: Secure HTTP client (`net.py`: HTTPS guard, redirect downgrade check, `Content-Disposition`, streaming Range probe, SHA-256) + TDD tests
