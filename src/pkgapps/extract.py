@@ -21,7 +21,7 @@ _IGNORED_ROOT_FILES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
 _SUID_SGID_MASK = stat.S_ISUID | stat.S_ISGID
 
 
-def _is_valid_squashfs_superblock(buf: bytes, pos: int, total_file_size: int) -> bool:
+def _is_valid_squashfs_superblock(buf: bytes, pos: int, remaining_bytes: int) -> bool:
     if pos < 0 or pos + _SQUASHFS_SUPERBLOCK_SIZE > len(buf):
         return False
     if buf[pos : pos + 4] != SQUASHFS_MAGIC:
@@ -30,7 +30,7 @@ def _is_valid_squashfs_superblock(buf: bytes, pos: int, total_file_size: int) ->
     if s_major != 4 or s_minor != 0:
         return False
     bytes_used = struct.unpack_from("<Q", buf, pos + 40)[0]
-    if bytes_used <= 0 or bytes_used > total_file_size - pos:
+    if bytes_used <= 0 or bytes_used > remaining_bytes:
         return False
     return True
 

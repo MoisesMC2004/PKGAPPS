@@ -153,7 +153,7 @@ def stage_and_build_package(
     *,
     build_dir: Path,
     app_root: Path,
-    icon_path: Path,
+    icon_path: Path | None = None,
     slug: str,
     pkgver: str,
     pkgrel: str,
@@ -179,12 +179,14 @@ def stage_and_build_package(
     srcdir.mkdir(parents=True, exist_ok=True)
     shutil.copytree(app_root, staged_root, symlinks=True)
 
-    icon_src = Path(icon_path)
-    icon_ext = icon_src.suffix.lower().lstrip(".")
-    shutil.copyfile(icon_src, srcdir / f"{safe_slug}.{icon_ext}")
+    icon_ext: str | None = None
+    if icon_path is not None:
+        icon_src = Path(icon_path)
+        icon_ext = icon_src.suffix.lower().lstrip(".")
+        shutil.copyfile(icon_src, srcdir / f"{safe_slug}.{icon_ext}")
 
     desktop_path = srcdir / f"{safe_slug}.desktop"
-    desktop_content = render_desktop_entry(safe_slug, desktop_meta)
+    desktop_content = render_desktop_entry(safe_slug, desktop_meta, has_icon=icon_ext is not None)
     desktop_path.write_text(desktop_content, encoding="utf-8")
     validate_desktop_file(desktop_path, validator_bin=validator_bin)
 
@@ -256,8 +258,15 @@ def install_or_update_package(
     # Phase 2: Promote package atomically, update repo DB, remove stale exact matches, sync & persist state.
     repo_db = config.repo_dir / f"{config.repo_name}.db.tar.gz"
     old_exact_pkgs = find_repo_packages(config.repo_dir, safe_slug)
+    existed_before = (config.repo_dir / staged_pkg.name).exists()
     promoted_pkg = _atomic_copy_into_dir(staged_pkg, config.repo_dir)
-    add_to_repo(repo_db, promoted_pkg)
+    try:
+        add_to_repo(repo_db, promoted_pkg)
+    except BaseException:
+        if not existed_before and promoted_pkg.exists():
+            safe_promoted = ensure_within_root(promoted_pkg, config.repo_dir, min_depth=1)
+            safe_promoted.unlink()
+        raise
 
     for stale in old_exact_pkgs:
         if stale.resolve() != promoted_pkg.resolve() and stale.exists():

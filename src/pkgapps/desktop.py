@@ -390,11 +390,14 @@ def render_desktop_entry(
     metadata: DesktopMetadata,
     *,
     exec_path: str | None = None,
+    has_icon: bool = True,
 ) -> str:
     """Render a FreeDesktop-compliant .desktop file."""
     safe_slug = validate_slug(slug)
     binary_path = exec_path or f"/usr/bin/{safe_slug}"
     escaped_exec = escape_desktop_exec_arg(binary_path)
+    exec_line = escaped_exec if metadata.terminal else f"{escaped_exec} %U"
+    icon_value = safe_slug if has_icon else "application-x-executable"
     categories = normalize_categories(metadata.categories)
     categories_str = ";".join(categories) + ";"
 
@@ -408,9 +411,9 @@ def render_desktop_entry(
         lines.append(f"Comment={_sanitize_desktop_value(metadata.comment)}")
     lines.extend(
         [
-            f"Exec={escaped_exec} %U",
+            f"Exec={exec_line}",
             f"TryExec={_sanitize_desktop_value(binary_path)}",
-            f"Icon={safe_slug}",
+            f"Icon={icon_value}",
             f"Terminal={'true' if metadata.terminal else 'false'}",
             f"Categories={categories_str}",
         ]

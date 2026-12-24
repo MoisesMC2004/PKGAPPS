@@ -135,6 +135,25 @@ class DesktopTests(unittest.TestCase):
             with self.assertRaises(PackagingError):
                 validate_desktop_file(bad)
 
+    def test_render_iconless_terminal_desktop_passes_validate_zero_hints(self) -> None:
+        meta = DesktopMetadata(
+            name="CLI Tool",
+            comment="Interactive terminal tool",
+            categories=("Utility",),
+            startup_wm_class="",
+            mime_types=(),
+            terminal=True,
+        )
+        content = render_desktop_entry("cli-tool", meta, has_icon=False)
+        self.assertIn("Exec=/usr/bin/cli-tool\n", content)
+        self.assertNotIn("%U", content)
+        self.assertIn("Icon=application-x-executable\n", content)
+        self.assertIn("Terminal=true\n", content)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "cli-tool.desktop"
+            out.write_text(content, encoding="utf-8")
+            validate_desktop_file(out)
+
 
 class PkgbuildTests(unittest.TestCase):
     def test_anti_rce_escaping_in_generated_pkgbuild(self) -> None:
@@ -301,6 +320,27 @@ class PkgbuildTests(unittest.TestCase):
         self.assertIn("hicolor/256x256/apps/$_slug.$_icon_ext", tar_pb)
         self.assertIn("pixmaps/$_slug.$_icon_ext", tar_pb)
         self.assertIn("_icon_ext=png", tar_pb)
+
+    def test_iconless_pkgbuild_omits_icon_install_and_passes_bash_n(self) -> None:
+        pb = render_pkgbuild(
+            slug="cli-tool",
+            pkgver="1.0.0",
+            pkgrel="1",
+            arch="x86_64",
+            pretty_name="CLI Tool",
+            page_url="https://example.com",
+            rel_bin="cli-tool",
+            pkg_format="tar.gz",
+            icon_ext=None,
+            app_base_dir=Path("/opt"),
+        )
+        self.assertNotIn("_icon_ext=", pb)
+        self.assertNotIn("hicolor", pb)
+        self.assertNotIn("pixmaps", pb)
+        with tempfile.TemporaryDirectory() as tmp:
+            pkgbuild = Path(tmp) / "PKGBUILD"
+            pkgbuild.write_text(pb, encoding="utf-8")
+            validate_pkgbuild_syntax(pkgbuild)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -12,6 +13,7 @@ from pathlib import Path
 from pkgapps.errors import DependencyError, PackagingError
 from pkgapps.validation import validate_slug
 
+_logger = logging.getLogger("pkgapps")
 _SECTION_RE = re.compile(r"^\[([^\]]+)\]$")
 
 
@@ -247,19 +249,28 @@ def query_installed_version(pkg_name: str, *, pacman_bin: str = "pacman") -> str
 
 
 def refresh_desktop_caches(*, sys_root: Path = Path("/"), use_sudo: bool = True) -> None:
-    """Refresh desktop database and hicolor icon cache when tools/dirs exist."""
+    """Refresh desktop database and hicolor icon cache; warn instead of failing on tool errors."""
     apps_dir = Path(sys_root) / "usr" / "share" / "applications"
     hicolor_dir = Path(sys_root) / "usr" / "share" / "icons" / "hicolor"
 
-    if apps_dir.is_dir() and shutil.which("update-desktop-database") is not None:
-        _run_tool(
-            ["update-desktop-database", "-q", str(apps_dir)],
-            error_code="CACHE_REFRESH_FAILED",
-            use_sudo=use_sudo,
-        )
-    if hicolor_dir.is_dir() and shutil.which("gtk-update-icon-cache") is not None:
-        _run_tool(
-            ["gtk-update-icon-cache", "-q", "-t", "-f", str(hicolor_dir)],
-            error_code="CACHE_REFRESH_FAILED",
-            use_sudo=use_sudo,
-        )
+    desktop_db_bin = shutil.which("update-desktop-database")
+    if apps_dir.is_dir() and desktop_db_bin is not None:
+        try:
+            _run_tool(
+                [desktop_db_bin, "-q", str(apps_dir)],
+                error_code="CACHE_REFRESH_FAILED",
+                use_sudo=use_sudo,
+            )
+        except (DependencyError, PackagingError) as exc:
+            _logger.warning("Failed refreshing desktop database via update-desktop-database: %s", exc)
+
+    icon_cache_bin = shutil.which("gtk-update-icon-cache")
+    if hicolor_dir.is_dir() and icon_cache_bin is not None:
+        try:
+            _run_tool(
+                [icon_cache_bin, "-q", "-t", "-f", str(hicolor_dir)],
+                error_code="CACHE_REFRESH_FAILED",
+                use_sudo=use_sudo,
+            )
+        except (DependencyError, PackagingError) as exc:
+            _logger.warning("Failed refreshing hicolor icon cache via gtk-update-icon-cache: %s", exc)

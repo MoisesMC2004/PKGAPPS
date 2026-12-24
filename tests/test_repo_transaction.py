@@ -314,6 +314,64 @@ class RepoDbAndTransactionTests(unittest.TestCase):
             self.assertEqual(sync_calls, ["sync"])
             self.assertEqual(cache_calls, ["cache"])
 
+    def test_phase2_repo_add_failure_cleans_up_orphan_package_and_keeps_state(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _make_config(root)
+            cfg.repo_dir.mkdir(parents=True)
+            store = StateStore(cfg)
+            store.upsert(_make_app_state("demo", "1.0.0"))
+            old_pkg = _make_minimal_pkg_zst(
+                cfg.repo_dir / "demo-bin-1.0.0-1-x86_64.pkg.tar.zst",
+                "demo-bin",
+                "1.0.0",
+            )
+            staged_pkg = _make_minimal_pkg_zst(
+                root / "stage" / "demo-bin-2.0.0-1-x86_64.pkg.tar.zst",
+                "demo-bin",
+                "2.0.0",
+            )
+            state_before = cfg.state_file.read_bytes()
+
+            def failing_repo_add(_db: Path, _pkg: Path) -> None:
+                raise PackagingError("REPO_ADD_FAILED", "simulated repo-add failure")
+
+            with self.assertRaises(PackagingError):
+                install_or_update_package(
+                    config=cfg,
+                    state_store=store,
+                    staged_pkg=staged_pkg,
+                    new_state=_make_app_state("demo", "2.0.0"),
+                    old_version="1.0.0",
+                    action="update",
+                    pacman_upgrade_fn=lambda _p: None,
+                    repo_add_fn=failing_repo_add,
+                    sync_fn=lambda: None,
+                    refresh_caches_fn=lambda: None,
+                )
+
+            self.assertTrue(old_pkg.exists())
+            self.assertFalse((cfg.repo_dir / staged_pkg.name).exists())
+            self.assertEqual(cfg.state_file.read_bytes(), state_before)
+
+    def test_refresh_desktop_caches_warns_instead_of_raising_on_nonzero_exit(self) -> None:
+        from pkgapps.pacman import refresh_desktop_caches
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sys_root = Path(tmp)
+            apps_dir = sys_root / "usr" / "share" / "applications"
+            apps_dir.mkdir(parents=True)
+            fake_tool = sys_root / "update-desktop-database"
+            fake_tool.write_text("#!/bin/sh\necho bad-desktop >&2\nexit 1\n", encoding="utf-8")
+            os.chmod(fake_tool, 0o755)
+            with (
+                patch("pkgapps.pacman.shutil.which", side_effect=lambda name: str(fake_tool) if name == "update-desktop-database" else None),
+                self.assertLogs("pkgapps", level="WARNING") as cm,
+            ):
+                refresh_desktop_caches(sys_root=sys_root, use_sudo=False)
+            self.assertTrue(any("update-desktop-database" in msg for msg in cm.output))
+
     def test_real_makepkg_repo_add_and_desktop_validate_integration(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

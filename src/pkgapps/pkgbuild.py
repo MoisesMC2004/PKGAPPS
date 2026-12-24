@@ -62,7 +62,7 @@ def render_pkgbuild(
     page_url: str,
     rel_bin: str,
     pkg_format: str,
-    icon_ext: str,
+    icon_ext: str | None = None,
     app_base_dir: Path,
     suid_sandbox: bool = False,
 ) -> str:
@@ -77,9 +77,11 @@ def render_pkgbuild(
         raise ValidationError("INVALID_ARCH", f"Unsupported package architecture: {arch!r}")
 
     safe_rel_bin = _validate_rel_bin(rel_bin)
-    safe_icon_ext = icon_ext.lower().lstrip(".")
-    if safe_icon_ext not in _VALID_ICON_EXTS:
-        raise ValidationError("INVALID_ICON_EXT", f"Unsupported icon extension: {icon_ext!r}")
+    safe_icon_ext: str | None = None
+    if icon_ext is not None:
+        safe_icon_ext = icon_ext.lower().lstrip(".")
+        if safe_icon_ext not in _VALID_ICON_EXTS:
+            raise ValidationError("INVALID_ICON_EXT", f"Unsupported icon extension: {icon_ext!r}")
 
     if not str(app_base_dir).startswith("/"):
         raise ValidationError("INVALID_PATH", f"app_base_dir must be absolute: {app_base_dir!r}")
@@ -98,9 +100,17 @@ def render_pkgbuild(
     q_conflicts = _single_quote_bash(safe_slug)
     q_opt_dir = quote_bash_literal(opt_dir)
     q_rel_bin = quote_bash_literal(safe_rel_bin)
-    q_icon_ext = quote_bash_literal(safe_icon_ext)
 
-    icon_hicolor_subdir = "scalable" if safe_icon_ext == "svg" else "256x256"
+    icon_var_line = ""
+    icon_install_block = ""
+    if safe_icon_ext is not None:
+        q_icon_ext = quote_bash_literal(safe_icon_ext)
+        icon_hicolor_subdir = "scalable" if safe_icon_ext == "svg" else "256x256"
+        icon_var_line = f"_icon_ext={q_icon_ext}\n"
+        icon_install_block = (
+            f'    install -Dm644 "$srcdir/$_slug.$_icon_ext" "$pkgdir/usr/share/icons/hicolor/{icon_hicolor_subdir}/apps/$_slug.$_icon_ext"\n'
+            '    install -Dm644 "$srcdir/$_slug.$_icon_ext" "$pkgdir/usr/share/pixmaps/$_slug.$_icon_ext"\n'
+        )
 
     if suid_sandbox:
         sandbox_block = (
@@ -138,7 +148,7 @@ def render_pkgbuild(
         f"_slug={q_slug}\n"
         f"_opt_dir={q_opt_dir}\n"
         f"_rel_bin={q_rel_bin}\n"
-        f"_icon_ext={q_icon_ext}\n"
+        f"{icon_var_line}"
         f"pkgver={q_pkgver}\n"
         f"pkgrel={q_pkgrel}\n"
         f"pkgdesc={q_pkgdesc}\n"
@@ -159,8 +169,7 @@ def render_pkgbuild(
         f"{sandbox_block}\n"
         f"{launcher_block}\n"
         '    install -Dm644 "$srcdir/$_slug.desktop" "$pkgdir/usr/share/applications/$_slug.desktop"\n'
-        f'    install -Dm644 "$srcdir/$_slug.$_icon_ext" "$pkgdir/usr/share/icons/hicolor/{icon_hicolor_subdir}/apps/$_slug.$_icon_ext"\n'
-        '    install -Dm644 "$srcdir/$_slug.$_icon_ext" "$pkgdir/usr/share/pixmaps/$_slug.$_icon_ext"\n'
+        f"{icon_install_block}"
         "}\n"
     )
 

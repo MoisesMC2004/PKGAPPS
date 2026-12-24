@@ -356,6 +356,26 @@ class AppImageExtractionTests(unittest.TestCase):
             extracted = extract_archive(appimage, "AppImage", root / "out")
             self.assertEqual((extracted / "app.txt").read_text(encoding="utf-8"), "squashfs-payload")
 
+    def test_stripped_elf_large_padding_does_not_double_subtract_remaining_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload_dir = root / "payload"
+            self._create_payload_dir(payload_dir)
+            squash_bytes = _build_squashfs(payload_dir, root / "payload.sqfs")
+
+            # Padding intentionally exceeds the small SquashFS payload length.
+            padding = b"\x00" * (128 * 1024)
+            self.assertGreater(len(padding), len(squash_bytes))
+            runtime = _build_elf64_runtime(stripped=True, extra_padding=padding)
+            appimage = root / "large_pad.AppImage"
+            appimage.write_bytes(runtime + squash_bytes)
+            os.chmod(appimage, 0o644)
+
+            offset = find_appimage_squashfs_offset(appimage)
+            self.assertEqual(offset, len(runtime))
+            extracted = extract_appimage(appimage, root / "out")
+            self.assertEqual((extracted / "app.txt").read_text(encoding="utf-8"), "squashfs-payload")
+
     def test_invalid_offset_with_section_headers_does_not_scan_and_non_elf_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
