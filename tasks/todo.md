@@ -11,10 +11,10 @@
 - [x] Checkpoint 1: Full tests + `compileall` + `/ponytail-review` + `/deslop` + `/verification-before-completion`
 
 ## Fase 2: Network Client & Multi-Platform Release Resolver
-- [ ] Task 2.1: Secure HTTP client (`net.py`: HTTPS guard, redirect downgrade check, `Content-Disposition`, streaming Range probe, SHA-256) + TDD tests
-- [ ] Task 2.2: API providers (`github`, `gitlab`, `forgejo`, `jetbrains`, `providers/__init__`) + TDD tests `[parallel with 2.3]`
-- [ ] Task 2.3: HTML/SPA/JS crawler (`html_crawler.py`, >5 JS scripts, normalized subpages, concurrent probing) + TDD tests `[parallel with 2.2]`
-- [ ] Checkpoint 2: Full tests + `compileall` + `/ponytail-review` + `/deslop` + `/verification-before-completion` + `/handoff` #1
+- [x] Task 2.1: Secure HTTP client (`net.py`: HTTPS guard, redirect downgrade check, `Content-Disposition`, streaming Range probe, SHA-256) + TDD tests
+- [x] Task 2.2: API providers (`github`, `gitlab`, `forgejo`, `jetbrains`, `providers/__init__`) + TDD tests `[parallel with 2.3]`
+- [x] Task 2.3: HTML/SPA/JS crawler (`html_crawler.py`, >5 JS scripts, normalized subpages, concurrent probing) + TDD tests `[parallel with 2.2]`
+- [x] Checkpoint 2: Full tests + `compileall` + `/ponytail-review` + `/deslop` + `/verification-before-completion` + `/handoff` #1
 
 ## Fase 3: Safe Extraction, Binary Detection & Icon Detection *(Block 2)*
 - [ ] Task 3.1: `asar.py`, `extract.py` (anti tar-slip, AppImage Type 2 ELF offset + `unsquashfs`) + TDD tests
