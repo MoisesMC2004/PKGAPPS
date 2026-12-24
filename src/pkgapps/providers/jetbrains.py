@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import PurePosixPath
 from typing import Any
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote, urlsplit
 
 from pkgapps.errors import NetworkError, ValidationError
 from pkgapps.models import ResolvedArtifact
 from pkgapps.net import HttpClient, detect_package_format
+from pkgapps.providers._common import filename_from_url, valid_size
 from pkgapps.versioning import extract_version_from_text
 
 _JETBRAINS_HOSTS = frozenset({"jetbrains.com", "www.jetbrains.com"})
@@ -42,17 +42,6 @@ def match_jetbrains_product(url: str) -> str | None:
     segments = [seg.lower() for seg in parts.path.split("/") if seg]
     if len(segments) >= 2 and segments[1] == "download":
         return _PRODUCT_CODES.get(segments[0])
-    return None
-
-
-def _filename_from_url(url: str) -> str:
-    path = unquote(urlsplit(url).path)
-    return PurePosixPath(path).name or path
-
-
-def _valid_size(raw: Any) -> int | None:
-    if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
-        return raw
     return None
 
 
@@ -92,7 +81,7 @@ def resolve_jetbrains_artifacts(
         link = entry.get("link")
         if not isinstance(link, str) or not link:
             continue
-        filename = _filename_from_url(link)
+        filename = filename_from_url(link)
         pkg_format = detect_package_format(filename) or detect_package_format(link)
         if not pkg_format:
             continue
@@ -112,7 +101,7 @@ def resolve_jetbrains_artifacts(
                 arch=arch,
                 version_hint=version_hint,
                 provider="jetbrains",
-                content_length=_valid_size(entry.get("size")),
+                content_length=valid_size(entry.get("size")),
                 checksum_url=checksum_url,
                 is_prerelease=False,
             )

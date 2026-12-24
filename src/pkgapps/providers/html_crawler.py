@@ -7,8 +7,7 @@ import ipaddress
 import logging
 import re
 from html.parser import HTMLParser
-from pathlib import PurePosixPath
-from urllib.parse import unquote, urldefrag, urljoin, urlsplit
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 from pkgapps.errors import NetworkError, ValidationError
 from pkgapps.models import ResolvedArtifact
@@ -20,6 +19,7 @@ from pkgapps.net import (
     host_arch,
     is_non_linux_artifact,
 )
+from pkgapps.providers._common import filename_from_url
 from pkgapps.versioning import extract_version_from_text
 
 LOGGER = logging.getLogger("pkgapps")
@@ -141,9 +141,9 @@ def _same_normalized_host(url_a: str, url_b: str) -> bool:
     host_b = normalize_host(parts_b.hostname or "")
     if not host_a or host_a != host_b:
         return False
-    if parts_a.port is not None and parts_b.port is not None and parts_a.port != parts_b.port:
-        return False
-    return True
+    port_a = parts_a.port or (443 if parts_a.scheme.lower() == "https" else 80)
+    port_b = parts_b.port or (443 if parts_b.scheme.lower() == "https" else 80)
+    return port_a == port_b
 
 
 def _is_same_site_script(script_url: str, page_url: str) -> bool:
@@ -335,7 +335,7 @@ def _artifact_from_response(resp: HttpResponse, *, source_url: str) -> ResolvedA
     if pkg_format is None:
         return None
 
-    filename = cd_name or PurePosixPath(unquote(urlsplit(resp.url).path)).name
+    filename = cd_name or filename_from_url(resp.url)
     if not filename or is_non_linux_artifact(filename):
         return None
 

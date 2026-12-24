@@ -240,11 +240,14 @@ class HttpClient:
                         content_disposition_filename=parse_content_disposition_filename(disp),
                     )
             except urllib.error.HTTPError as exc:
-                if exc.code >= 500 and attempt < self.max_retries:
+                err = _build_http_error(req.full_url, exc)
+                status = exc.code
+                exc.close()
+                if status >= 500 and attempt < self.max_retries:
                     last_exc = exc
                     time.sleep(0.25 * (attempt + 1))
                     continue
-                raise _build_http_error(req.full_url, exc) from exc
+                raise err from exc
             except ValidationError:
                 raise
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -349,7 +352,9 @@ class HttpClient:
                 return dest, hasher.hexdigest(), meta
         except urllib.error.HTTPError as exc:
             _unlink_quietly(part_path)
-            raise _build_http_error(url, exc) from exc
+            err = _build_http_error(url, exc)
+            exc.close()
+            raise err from exc
         except ValidationError:
             _unlink_quietly(part_path)
             raise

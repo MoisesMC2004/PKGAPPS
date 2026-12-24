@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from pathlib import PurePosixPath
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 
 from pkgapps.errors import NetworkError
 from pkgapps.models import AppState, ResolvedArtifact
@@ -14,6 +13,7 @@ from pkgapps.net import (
     detect_package_format,
     is_non_linux_artifact,
 )
+from pkgapps.providers._common import filename_from_url
 from pkgapps.providers.forgejo import match_forgejo_repo, resolve_forgejo_artifacts
 from pkgapps.providers.github import match_github_repo, resolve_github_artifacts
 from pkgapps.providers.gitlab import match_gitlab_repo, resolve_gitlab_artifacts
@@ -44,11 +44,6 @@ _ARCHIVE_SUFFIXES = (
 )
 
 
-def _filename_from_url(url: str) -> str:
-    path = unquote(urlsplit(url).path)
-    return PurePosixPath(path).name or path
-
-
 def _strip_archive_suffix(filename: str) -> str:
     low = filename.lower()
     for suffix in _ARCHIVE_SUFFIXES:
@@ -72,7 +67,7 @@ def _slug_match_score(filename: str, targets: frozenset[str]) -> int:
 
 def _resolve_direct_artifact(url: str, client: HttpClient, detected_fmt: str) -> list[ResolvedArtifact]:
     download_url = url
-    filename = _filename_from_url(url)
+    filename = filename_from_url(url)
     etag: str | None = None
     last_modified: str | None = None
     content_length: int | None = None
@@ -84,7 +79,7 @@ def _resolve_direct_artifact(url: str, client: HttpClient, detected_fmt: str) ->
 
     if resp is not None:
         download_url = resp.url or url
-        filename = resp.content_disposition_filename or _filename_from_url(download_url)
+        filename = resp.content_disposition_filename or filename_from_url(download_url)
         etag = resp.etag
         last_modified = resp.last_modified
         content_length = resp.content_length

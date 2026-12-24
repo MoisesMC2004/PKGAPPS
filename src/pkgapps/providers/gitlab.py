@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import re
-from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
@@ -15,13 +13,14 @@ from pkgapps.net import (
     detect_package_format,
     is_non_linux_artifact,
 )
+from pkgapps.providers._common import (
+    collect_checksums,
+    filename_from_url,
+    is_source_archive,
+)
 from pkgapps.versioning import extract_version_from_text
 
 _GITLAB_HOSTS = frozenset({"gitlab.com", "www.gitlab.com"})
-_SRC_SUFFIX_RE = re.compile(
-    r"(?:-src|\.src)\.(?:tar\.(?:gz|xz|zst|bz2)|tgz|txz|tbz2|appimage)$",
-    re.IGNORECASE,
-)
 
 
 def match_gitlab_repo(url: str) -> tuple[str, str] | None:
@@ -45,37 +44,6 @@ def match_gitlab_repo(url: str) -> tuple[str, str] | None:
     return f"{parts.scheme}://{parts.netloc}", project_path
 
 
-def _filename_from_url(url: str) -> str:
-    path = unquote(urlsplit(url).path)
-    return PurePosixPath(path).name or path
-
-
-def _collect_checksums(links: list[Any]) -> tuple[dict[str, str], str | None]:
-    exact: dict[str, str] = {}
-    fallback: str | None = None
-    fallback_txt: str | None = None
-    for link in links:
-        if not isinstance(link, dict):
-            continue
-        dl_url = link.get("direct_asset_url") or link.get("url")
-        if not isinstance(dl_url, str) or not dl_url:
-            continue
-        names: list[str] = []
-        raw_name = link.get("name")
-        if isinstance(raw_name, str) and raw_name:
-            names.append(raw_name)
-        names.append(_filename_from_url(dl_url))
-        for candidate in names:
-            low = candidate.lower()
-            if low.endswith(".sha256"):
-                exact[low] = dl_url
-            elif low == "sha256sums" and fallback is None:
-                fallback = dl_url
-            elif low == "sha256sums.txt" and fallback_txt is None:
-                fallback_txt = dl_url
-    return exact, (fallback or fallback_txt)
-
-
 def _extract_release_artifacts(release: dict[str, Any], *, source_url: str) -> list[ResolvedArtifact]:
     assets = release.get("assets")
     if not isinstance(assets, dict):
@@ -83,7 +51,11 @@ def _extract_release_artifacts(release: dict[str, Any], *, source_url: str) -> l
     links = assets.get("links")
     if not isinstance(links, list):
         return []
-    checksums, fallback_checksum = _collect_checksums(links)
+    checksums, fallback_checksum = collect_checksums(
+        links,
+        url_keys=("direct_asset_url", "url"),
+        include_url_basename=True,
+    )
     tag_name = release.get("tag_name") if isinstance(release.get("tag_name"), str) else ""
     is_prerelease = bool(release.get("upcoming_release", False))
     artifacts: list[ResolvedArtifact] = []
@@ -96,10 +68,10 @@ def _extract_release_artifacts(release: dict[str, Any], *, source_url: str) -> l
             continue
         raw_name = link.get("name")
         label = raw_name if isinstance(raw_name, str) and raw_name else ""
-        url_name = _filename_from_url(dl_url)
+        url_name = filename_from_url(dl_url)
         # Prefer URL basename when GitLab link name is a human description.
         filename = label if (label and detect_package_format(label)) else url_name
-        if "/archive/refs/tags/" in dl_url.lower() or _SRC_SUFFIX_RE.search(filename):
+        if is_source_archive(filename, dl_url):
             continue
         pkg_format = detect_package_format(filename) or detect_package_format(dl_url)
         if not pkg_format:

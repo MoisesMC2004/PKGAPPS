@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping
-from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
@@ -17,15 +16,17 @@ from pkgapps.net import (
     detect_package_format,
     is_non_linux_artifact,
 )
+from pkgapps.providers._common import (
+    collect_checksums,
+    filename_from_url,
+    is_source_archive,
+    valid_size,
+)
 from pkgapps.versioning import extract_version_from_text
 
 _MAX_RELEASE_PAGES = 3
 _GITHUB_HOSTS = frozenset({"github.com", "www.github.com"})
 _NEXT_LINK_RE = re.compile(r'<([^>]+)>[^,]*;\s*rel="?next"?(?=\s*(?:[;,]|$))', re.IGNORECASE)
-_SRC_SUFFIX_RE = re.compile(
-    r"(?:-src|\.src)\.(?:tar\.(?:gz|xz|zst|bz2)|tgz|txz|tbz2|appimage)$",
-    re.IGNORECASE,
-)
 
 
 def match_github_repo(url: str) -> tuple[str, str, str | None] | None:
@@ -49,24 +50,6 @@ def match_github_repo(url: str) -> tuple[str, str, str | None] | None:
     return owner, repo, tag
 
 
-def _filename_from_url(url: str) -> str:
-    path = unquote(urlsplit(url).path)
-    return PurePosixPath(path).name or path
-
-
-def _is_source_archive(name: str, download_url: str) -> bool:
-    url_low = download_url.lower()
-    if "/archive/refs/tags/" in url_low or "/archive/refs/heads/" in url_low:
-        return True
-    return bool(_SRC_SUFFIX_RE.search(name))
-
-
-def _valid_size(raw: Any) -> int | None:
-    if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
-        return raw
-    return None
-
-
 def _parse_next_link(headers: Mapping[str, str]) -> str | None:
     link_value: str | None = None
     for key, value in headers.items():
@@ -79,32 +62,11 @@ def _parse_next_link(headers: Mapping[str, str]) -> str | None:
     return match.group(1).strip() if match else None
 
 
-def _collect_checksums(assets: list[Any]) -> tuple[dict[str, str], str | None]:
-    exact: dict[str, str] = {}
-    fallback: str | None = None
-    fallback_txt: str | None = None
-    for asset in assets:
-        if not isinstance(asset, dict):
-            continue
-        dl_url = asset.get("browser_download_url")
-        name = asset.get("name")
-        if not isinstance(dl_url, str) or not dl_url or not isinstance(name, str) or not name:
-            continue
-        low = name.lower()
-        if low.endswith(".sha256"):
-            exact[low] = dl_url
-        elif low == "sha256sums" and fallback is None:
-            fallback = dl_url
-        elif low == "sha256sums.txt" and fallback_txt is None:
-            fallback_txt = dl_url
-    return exact, (fallback or fallback_txt)
-
-
 def _extract_release_artifacts(release: dict[str, Any], *, source_url: str) -> list[ResolvedArtifact]:
     raw_assets = release.get("assets")
     if not isinstance(raw_assets, list):
         return []
-    checksums, fallback_checksum = _collect_checksums(raw_assets)
+    checksums, fallback_checksum = collect_checksums(raw_assets)
     tag_name = release.get("tag_name") if isinstance(release.get("tag_name"), str) else ""
     is_prerelease = bool(release.get("prerelease", False))
     artifacts: list[ResolvedArtifact] = []
@@ -116,8 +78,8 @@ def _extract_release_artifacts(release: dict[str, Any], *, source_url: str) -> l
         if not isinstance(dl_url, str) or not dl_url:
             continue
         raw_name = asset.get("name")
-        name = raw_name if isinstance(raw_name, str) and raw_name else _filename_from_url(dl_url)
-        if _is_source_archive(name, dl_url):
+        name = raw_name if isinstance(raw_name, str) and raw_name else filename_from_url(dl_url)
+        if is_source_archive(name, dl_url):
             continue
         pkg_format = detect_package_format(name) or detect_package_format(dl_url)
         if not pkg_format:
@@ -139,7 +101,7 @@ def _extract_release_artifacts(release: dict[str, Any], *, source_url: str) -> l
                 arch=arch,
                 version_hint=version_hint,
                 provider="github",
-                content_length=_valid_size(asset.get("size")),
+                content_length=valid_size(asset.get("size")),
                 checksum_url=checksum_url,
                 is_prerelease=is_prerelease,
             )
