@@ -7,37 +7,46 @@ set -euo pipefail
 
 SCRIPT_SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
 
+TTY_IN="/dev/stdin"
+if [ -z "${PKGAPPS_NO_TTY:-}" ] && { true < /dev/tty; } 2>/dev/null; then
+    TTY_IN="/dev/tty"
+fi
+
 main() {
 
 GITHUB_USER="MoisesMC2004"
-REPO_RAW_URL="https://raw.githubusercontent.com/${GITHUB_USER}/pkgapps/main/pkgapps"
-GLOBAL_CONF="/etc/pkgapps.conf"
+REPO_RAW_URL="${PKGAPPS_RAW_URL:-https://raw.githubusercontent.com/${GITHUB_USER}/PKGAPPS/master/pkgapps}"
+GLOBAL_CONF="${PKGAPPS_CONF:-/etc/pkgapps.conf}"
+PACMAN_CONF="${PKGAPPS_PACMAN_CONF:-/etc/pacman.conf}"
+PACMAN_HOOKS_DIR="${PKGAPPS_HOOKS_DIR:-/etc/pacman.d/hooks}"
+PACMAN_LOCAL_DB_DIR="${PKGAPPS_PACMAN_LOCAL_DIR:-/var/lib/pacman/local}"
+OS_RELEASE_FILE="${PKGAPPS_OS_RELEASE:-/etc/os-release}"
 
 # TrueColor & ANSI Palette
 C_RESET="\033[0m"
-C_BOLD="\033[1m"
-C_DIM="\033[38;2;108;112;134m"
-C_TEXT="\033[38;2;205;214;244m"
-C_SUBTEXT="\033[38;2;166;173;200m"
-C_BORDER="\033[38;2;116;199;236m"
-C_CYAN="\033[38;2;0;240;255m"
-C_PURPLE="\033[38;2;168;85;247m"
-C_GREEN="\033[38;2;166;227;161m"
-C_YELLOW="\033[38;2;249;226;175m"
-C_RED="\033[38;2;243;139;168m"
+C_BOLD=$'\033[1m'
+C_DIM=$'\033[38;2;108;112;134m'
+C_TEXT=$'\033[38;2;205;214;244m'
+C_SUBTEXT=$'\033[38;2;166;173;200m'
+C_BORDER=$'\033[38;2;116;199;236m'
+C_CYAN=$'\033[38;2;0;240;255m'
+C_PURPLE=$'\033[38;2;168;85;247m'
+C_GREEN=$'\033[38;2;166;227;161m'
+C_YELLOW=$'\033[38;2;249;226;175m'
+C_RED=$'\033[38;2;243;139;168m'
 
-# Active Button Highlight (Cyan/Green pill with dark bold text like Omarchy)
-BTN_ACTIVE="\033[48;2;137;220;235m\033[38;2;17;17;27m\033[1m"
-BTN_WARN_ACTIVE="\033[48;2;243;139;168m\033[38;2;17;17;27m\033[1m"
-BTN_INACTIVE="\033[38;2;205;214;244m"
+# Active Button Highlight (Cyan/Red pill with dark bold text like Omarchy)
+BTN_ACTIVE=$'\033[48;2;137;220;235m\033[38;2;17;17;27m\033[1m'
+BTN_WARN_ACTIVE=$'\033[48;2;243;139;168m\033[38;2;17;17;27m\033[1m'
+BTN_INACTIVE=$'\033[38;2;205;214;244m'
 
 # Gradient rows (Cyan -> Purple)
-G1="\033[38;2;0;242;254m"
-G2="\033[38;2;45;205;253m"
-G3="\033[38;2;90;165;251m"
-G4="\033[38;2;130;125;249m"
-G5="\033[38;2;168;85;247m"
-G6="\033[38;2;192;58;242m"
+G1=$'\033[38;2;0;242;254m'
+G2=$'\033[38;2;45;205;253m'
+G3=$'\033[38;2;90;165;251m'
+G4=$'\033[38;2;130;125;249m'
+G5=$'\033[38;2;168;85;247m'
+G6=$'\033[38;2;192;58;242m'
 
 cleanup_cursor() {
     tput cnorm 2>/dev/null || true
@@ -51,15 +60,23 @@ if ! command -v pacman &>/dev/null; then
     exit 1
 fi
 
+is_omarchy_system() {
+    [ -d "$HOME/.local/share/omarchy" ] \
+        || [ -d "/usr/share/omarchy" ] \
+        || command -v omarchy-update &>/dev/null \
+        || command -v omarchy-hook &>/dev/null \
+        || grep -qi "omarchy" "$OS_RELEASE_FILE" 2>/dev/null
+}
+
 # Detect Operating System (including Omarchy)
 detect_os_name() {
-    if [ -d "$HOME/.local/share/omarchy" ] || command -v omarchy-update &>/dev/null || grep -qi "omarchy" /etc/os-release 2>/dev/null; then
+    if is_omarchy_system; then
         echo "Omarchy"
         return
     fi
-    if [ -f /etc/os-release ]; then
+    if [ -f "$OS_RELEASE_FILE" ]; then
         # shellcheck source=/dev/null
-        source /etc/os-release
+        source "$OS_RELEASE_FILE"
         echo "${PRETTY_NAME:-${NAME:-Arch Linux}}"
     else
         echo "Arch Linux"
@@ -78,7 +95,24 @@ REPO_NAME="$DEFAULT_REPO_NAME"
 REPO_DIR="$DEFAULT_REPO_DIR"
 BIN_PATH="$DEFAULT_BIN_PATH"
 APP_BASE_DIR="$DEFAULT_APP_DIR"
-REQUIRED_PKGS=("curl" "tar" "base-devel" "chafa" "file" "librsvg" "imagemagick" "xz" "zstd" "bzip2" "squashfs-tools")
+REQUIRED_PKGS=(
+    "curl"
+    "tar"
+    "base-devel"
+    "chafa"
+    "file"
+    "librsvg"
+    "imagemagick"
+    "xz"
+    "zstd"
+    "bzip2"
+    "squashfs-tools"
+    "python"
+    "python-dbus"
+    "libsecret"
+    "desktop-file-utils"
+    "gtk-update-icon-cache"
+)
 
 # Load existing configuration if installed
 IS_INSTALLED=0
@@ -86,15 +120,17 @@ if [ -f "$GLOBAL_CONF" ]; then
     # shellcheck source=/dev/null
     source "$GLOBAL_CONF"
     IS_INSTALLED=1
-elif [ -x "$DEFAULT_BIN_PATH" ]; then
-    IS_INSTALLED=1
-elif [ -x "$HOME/.local/bin/pkgapps" ]; then
-    IS_INSTALLED=1
-    OLD_BIN_PATH="$HOME/.local/bin/pkgapps"
-elif [ -d "$DEFAULT_REPO_DIR" ] && [ -f "${DEFAULT_REPO_DIR}/${DEFAULT_REPO_NAME}.db.tar.gz" ]; then
-    IS_INSTALLED=1
-elif grep -q "\[${DEFAULT_REPO_NAME}\]" /etc/pacman.conf 2>/dev/null; then
-    IS_INSTALLED=1
+elif [ "$GLOBAL_CONF" = "/etc/pkgapps.conf" ]; then
+    if [ -x "$DEFAULT_BIN_PATH" ]; then
+        IS_INSTALLED=1
+    elif [ -x "$HOME/.local/bin/pkgapps" ]; then
+        IS_INSTALLED=1
+        OLD_BIN_PATH="$HOME/.local/bin/pkgapps"
+    elif [ -d "$DEFAULT_REPO_DIR" ] && [ -f "${DEFAULT_REPO_DIR}/${DEFAULT_REPO_NAME}.db.tar.gz" ]; then
+        IS_INSTALLED=1
+    elif grep -q "^\[${DEFAULT_REPO_NAME}\][[:space:]]*$" "$PACMAN_CONF" 2>/dev/null; then
+        IS_INSTALLED=1
+    fi
 fi
 
 OLD_REPO_NAME="$REPO_NAME"
@@ -121,6 +157,24 @@ render_header() {
     echo ""
 }
 
+strip_ansi() {
+    local text="$1"
+    echo -e "$text" | sed -E "s/(\x1b|\033)\[[0-9;]*[a-zA-Z]//g"
+}
+
+render_cell() {
+    local val="$1"
+    local width="$2"
+    local clean
+    clean="$(strip_ansi "$val")"
+    local vis_len="${#clean}"
+    local pad_len=$(( width - vis_len ))
+    [ "$pad_len" -lt 0 ] && pad_len=0
+    local pad=""
+    [ "$pad_len" -gt 0 ] && printf -v pad "%*s" "$pad_len" ""
+    printf "%b%s" "$val" "$pad"
+}
+
 # Renders an Omarchy-style ASCII table: takes pairs of "Field" "Value"
 render_table() {
     local -a fields=()
@@ -138,8 +192,11 @@ render_table() {
         v="${v//$'\n'/ }"
         fields+=("$f")
         values+=("$v")
-        [ "${#f}" -gt "$max_f" ] && max_f="${#f}"
-        [ "${#v}" -gt "$max_v" ] && max_v="${#v}"
+        local clean_f clean_v
+        clean_f="$(strip_ansi "$f")"
+        clean_v="$(strip_ansi "$v")"
+        [ "${#clean_f}" -gt "$max_f" ] && max_f="${#clean_f}"
+        [ "${#clean_v}" -gt "$max_v" ] && max_v="${#clean_v}"
     done
 
     max_f=$((max_f + 2))
@@ -160,7 +217,16 @@ render_table() {
     local idx
     local total_fields="${#fields[@]}"
     for ((idx=0; idx!=total_fields; idx++)); do
-        printf "  ${C_BORDER}|${C_RESET} ${C_TEXT}%-*s${C_RESET}${C_BORDER}|${C_RESET} ${C_CYAN}%-*s${C_RESET}${C_BORDER}|${C_RESET}\n" "$max_f" "${fields[$idx]}" "$max_v" "${values[$idx]}"
+        local f_str="${fields[$idx]}"
+        local v_str="${values[$idx]}"
+        local f_cell
+        f_cell="$(render_cell "$f_str" "$max_f")"
+        if [[ "$v_str" != *$'\033'* && "$v_str" != *"\\033"* ]]; then
+            v_str="${C_CYAN}${v_str}${C_RESET}"
+        fi
+        local v_cell
+        v_cell="$(render_cell "$v_str" "$max_v")"
+        printf "  ${C_BORDER}|${C_RESET} ${C_TEXT}%s${C_RESET}${C_BORDER}|${C_RESET} %s${C_BORDER}|${C_RESET}\n" "$f_cell" "$v_cell"
     done
 
     echo -e "$sep"
@@ -206,14 +272,17 @@ prompt_buttons() {
         echo ""
         echo -e "  ${C_DIM}↔ toggle • enter submit • ${hint}${C_RESET}"
 
-        IFS= read -rsn1 key < /dev/tty || true
+        if ! IFS= read -rsn1 key < "$TTY_IN"; then
+            SELECTED_INDEX="$cur"
+            break
+        fi
 
         if [[ -z "$key" ]]; then
             SELECTED_INDEX="$cur"
             break
         elif [[ "$key" == $'\x1b' ]]; then
             local seq=""
-            read -rsn2 -t 0.05 seq < /dev/tty || true
+            read -rsn2 -t 0.05 seq < "$TTY_IN" || true
             case "$seq" in
                 "[C"|"[B") cur=$(( (cur + 1) % count )) ;;
                 "[D"|"[A") cur=$(( (cur - 1 + count) % count )) ;;
@@ -222,21 +291,6 @@ prompt_buttons() {
             case "${key,,}" in
                 l) cur=$(( (cur + 1) % count )) ;;
                 h) cur=$(( (cur - 1 + count) % count )) ;;
-                k)
-                    if [[ "${btns[0],,}" == *keep* ]] || [[ "${btns[0],,}" == k* ]]; then
-                        SELECTED_INDEX=0
-                        break
-                    fi
-                    ;;
-                w)
-                    if [ "$count" -ge 2 ] && { [[ "${btns[1],,}" == *wipe* ]] || [[ "${btns[1],,}" == w* ]]; }; then
-                        SELECTED_INDEX=1
-                        break
-                    elif [[ "${btns[0],,}" == *erase* ]] || [[ "${btns[0],,}" == *wipe* ]] || [[ "${btns[0],,}" == *yes* ]]; then
-                        SELECTED_INDEX=0
-                        break
-                    fi
-                    ;;
                 y)
                     if [[ "${btns[0],,}" == y* ]] || [[ "${btns[0],,}" == *yes* ]]; then
                         SELECTED_INDEX=0
@@ -329,8 +383,8 @@ detect_shells_summary() {
     [ -f "$HOME/.bashrc" ] && s+=("bash")
     [ -f "$HOME/.zshrc" ] && s+=("zsh")
     { [ -d "$HOME/.config/fish" ] || command -v fish &>/dev/null; } && s+=("fish")
-    { [ -d "$HOME/.local/share/omarchy" ] || command -v omarchy-update &>/dev/null; } && s+=("omarchy-updater")
-    echo "${s[*]}"
+    is_omarchy_system && s+=("omarchy-post-update")
+    echo "${s[*]:-none}"
 }
 
 count_tracked_apps() {
@@ -353,6 +407,13 @@ show_config_summary_table() {
     local app_word="apps"
     [ "$tracked_count" -eq 1 ] && app_word="app"
 
+    local deps_display="${REQUIRED_PKGS[*]}"
+    local term_cols
+    term_cols="$(tput cols 2>/dev/null || echo 120)"
+    if [ "${#deps_display}" -gt $((term_cols - 34)) ] && [ "$term_cols" -lt 180 ]; then
+        deps_display="curl, base-devel, chafa, python, python-dbus, libsecret (+10 more)"
+    fi
+
     render_table \
         "Target OS" "${OS_NAME}" \
         "Setup Mode" "${mode_label}" \
@@ -360,7 +421,7 @@ show_config_summary_table() {
         "Binary Location" "${BIN_PATH}" \
         "Apps Install Path" "${APP_BASE_DIR}/[app-name]" \
         "Tracked Sources" "~/.config/${REPO_NAME}/sources.conf (${tracked_count} ${app_word})" \
-        "Pacman Dependencies" "${REQUIRED_PKGS[*]}" \
+        "Pacman Dependencies" "${deps_display}" \
         "Shell & Hooks" "${shells_str}"
 }
 
@@ -389,11 +450,12 @@ customize_settings_interactive() {
             local fnum="$DIRECT_FIELD_CHOICE"
             if [ -z "$fnum" ]; then
                 echo -e "  ${C_CYAN}::${C_RESET} Enter field number to edit [1-4]: "
-                read -rp "  > " fnum < /dev/tty || true
+                read -rp "  > " fnum < "$TTY_IN" || true
             fi
             case "$fnum" in
                 1)
-                    read -rp "  Enter new Pacman repository name [${REPO_NAME}]: " in_repo < /dev/tty || true
+                    local in_repo=""
+                    read -rp "  Enter new Pacman repository name [${REPO_NAME}]: " in_repo < "$TTY_IN" || true
                     if [ -n "$in_repo" ]; then
                         REPO_NAME=$(echo "$in_repo" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9_-]+/-/g; s/^-+|-+$//g')
                         [ -z "$REPO_NAME" ] && REPO_NAME="myapps"
@@ -403,15 +465,18 @@ customize_settings_interactive() {
                     fi
                     ;;
                 2)
-                    read -e -rp "  Enter new repository directory [${REPO_DIR}]: " in_dir < /dev/tty || true
+                    local in_dir=""
+                    read -e -rp "  Enter new repository directory [${REPO_DIR}]: " in_dir < "$TTY_IN" || true
                     [ -n "$in_dir" ] && REPO_DIR="${in_dir%/}"
                     ;;
                 3)
-                    read -e -rp "  Enter new binary path [${BIN_PATH}]: " in_bin < /dev/tty || true
+                    local in_bin=""
+                    read -e -rp "  Enter new binary path [${BIN_PATH}]: " in_bin < "$TTY_IN" || true
                     [ -n "$in_bin" ] && BIN_PATH="$in_bin"
                     ;;
                 4)
-                    read -e -rp "  Enter new apps installation base dir [${APP_BASE_DIR}]: " in_app < /dev/tty || true
+                    local in_app=""
+                    read -e -rp "  Enter new apps installation base dir [${APP_BASE_DIR}]: " in_app < "$TTY_IN" || true
                     [ -n "$in_app" ] && APP_BASE_DIR="${in_app%/}"
                     ;;
             esac
@@ -423,7 +488,7 @@ customize_settings_interactive() {
 # Core Actions: Install, Migrate, Clean & Uninstall
 # ==============================================================================
 ensure_sudo_tty() {
-    if [ -r /dev/tty ] && [ -w /dev/tty ]; then
+    if [ "$TTY_IN" = "/dev/tty" ]; then
         sudo -v < /dev/tty 2>/dev/null || sudo -v || true
     else
         sudo -v 2>/dev/null || true
@@ -432,6 +497,11 @@ ensure_sudo_tty() {
 
 write_global_conf() {
     ensure_sudo_tty
+    local conf_dir
+    conf_dir="$(dirname "$GLOBAL_CONF")"
+    if [ ! -d "$conf_dir" ]; then
+        sudo mkdir -p "$conf_dir" < "$TTY_IN" 2>/dev/null || mkdir -p "$conf_dir"
+    fi
     printf '%s\n' \
         "REPO_NAME=\"${REPO_NAME}\"" \
         "REPO_DIR=\"${REPO_DIR}\"" \
@@ -450,463 +520,434 @@ install_dependencies() {
     done
     if [ "${#missing[@]}" -gt 0 ]; then
         echo -e "  ${C_CYAN}::${C_RESET} Installing missing dependencies: ${C_YELLOW}${missing[*]}${C_RESET}..."
-        sudo pacman -S --needed --noconfirm "${missing[@]}" < /dev/tty
+        sudo pacman -S --needed --noconfirm "${missing[@]}" < "$TTY_IN"
     fi
 }
 
 install_pkgapps_binary() {
     echo -e "  ${C_CYAN}::${C_RESET} Installing pkgapps binary to ${C_CYAN}${BIN_PATH}${C_RESET}..."
-    sudo mkdir -p "$(dirname "$BIN_PATH")" < /dev/tty
+    sudo mkdir -p "$(dirname "$BIN_PATH")" < "$TTY_IN"
 
     if [ -f "${SCRIPT_SOURCE_DIR}/pkgapps" ]; then
-        sudo install -Dm755 "${SCRIPT_SOURCE_DIR}/pkgapps" "$BIN_PATH" < /dev/tty
+        sudo install -Dm755 "${SCRIPT_SOURCE_DIR}/pkgapps" "$BIN_PATH" < "$TTY_IN"
     elif [ -f "./pkgapps" ]; then
-        sudo install -Dm755 "./pkgapps" "$BIN_PATH" < /dev/tty
+        sudo install -Dm755 "./pkgapps" "$BIN_PATH" < "$TTY_IN"
     else
-        sudo curl -fsSL "$REPO_RAW_URL" -o "$BIN_PATH" < /dev/tty
-        sudo chmod +x "$BIN_PATH" < /dev/tty
+        sudo curl -fsSL "$REPO_RAW_URL" -o "$BIN_PATH" < "$TTY_IN"
+        sudo chmod +x "$BIN_PATH" < "$TTY_IN"
     fi
 
-    # Remove stale duplicate binaries in other PATH locations so /usr/local/bin/pkgapps is the only one and has absolute priority
-    local other_bin
-    for other_bin in "/usr/bin/pkgapps" "/usr/local/bin/pkgapps" "$HOME/.local/bin/pkgapps"; do
-        if [ "$other_bin" != "$BIN_PATH" ] && [ -f "$other_bin" ]; then
-            sudo rm -f "$other_bin" < /dev/tty 2>/dev/null || rm -f "$other_bin" 2>/dev/null || true
-        fi
-    done
-    rm -f "$HOME/.local/bin/pkgapps" 2>/dev/null || true
-    sudo rm -f "/usr/bin/pkgapps" < /dev/tty 2>/dev/null || true
+    # Remove stale duplicate binaries in other standard PATH locations (without deleting BIN_PATH itself)
+    if [ "$GLOBAL_CONF" = "/etc/pkgapps.conf" ]; then
+        local other_bin
+        for other_bin in "/usr/bin/pkgapps" "/usr/local/bin/pkgapps" "$HOME/.local/bin/pkgapps"; do
+            if [ "$other_bin" != "$BIN_PATH" ] && [ -f "$other_bin" ]; then
+                sudo rm -f "$other_bin" < "$TTY_IN" 2>/dev/null || rm -f "$other_bin" 2>/dev/null || true
+            fi
+        done
+    elif [ "$HOME/.local/bin/pkgapps" != "$BIN_PATH" ] && [ -f "$HOME/.local/bin/pkgapps" ]; then
+        rm -f "$HOME/.local/bin/pkgapps" 2>/dev/null || true
+    fi
     hash -r 2>/dev/null || true
+}
+
+cleanup_legacy_omarchy_hooks() {
+    # Clean legacy sed injection in older Omarchy 1.x-3.x script if present
+    if [ -f "$HOME/.local/share/omarchy/bin/omarchy-update" ]; then
+        sed -i '/# pkgapps auto-updater integration/d; /pkgapps --update/d; /pkgapps --sync-repo/d' "$HOME/.local/share/omarchy/bin/omarchy-update" 2>/dev/null || true
+    fi
+
+    # Clean legacy ~/.config/omarchy/hooks/pre-update safely without harming custom user hooks
+    local legacy_pre="$HOME/.config/omarchy/hooks/pre-update"
+    if [ -f "$legacy_pre" ] && grep -q "pkgapps" "$legacy_pre" 2>/dev/null; then
+        local non_pkgapps_lines=0
+        non_pkgapps_lines=$(grep -cvE '^\s*(#.*|$|.*pkgapps.*)$' "$legacy_pre" 2>/dev/null) || non_pkgapps_lines=0
+        if [ "${non_pkgapps_lines:-0}" -eq 0 ]; then
+            rm -f "$legacy_pre" 2>/dev/null || true
+        else
+            sed -i '/pkgapps/d' "$legacy_pre" 2>/dev/null || true
+        fi
+    fi
 }
 
 configure_shells_and_omarchy() {
     echo -e "  ${C_CYAN}::${C_RESET} Configuring Bash, Zsh, Fish completions & Omarchy updater hooks..."
 
-    # 1. Bash & Zsh sudo pacman -Syu hook
+    local zsh_comp_dir="${PKGAPPS_ZSH_COMP_DIR:-/usr/share/zsh/site-functions}"
+    local bash_comp_dir="${PKGAPPS_BASH_COMP_DIR:-/usr/share/bash-completion/completions}"
+
+    # 1. Bash & Zsh sudo pacman -Syu hook (strict flag parser: zero false positives on package names)
     inject_posix_hook() {
         local rc="$1"
         [ -f "$rc" ] || return 0
         sed -i '/# >>> pkgapps auto-updater >>>/,/# <<< pkgapps auto-updater <<</d' "$rc" 2>/dev/null || true
         sed -i '/# --- pkgapps auto-updater start ---/,/# --- pkgapps auto-updater end ---/d' "$rc" 2>/dev/null || true
-        printf '%s\n' \
-            "" \
-            "# --- pkgapps auto-updater start ---" \
-            "sudo() {" \
-            "    if [[ \"\$1\" == \"pacman\" && \"\$*\" == *-S*y*u* ]]; then" \
-            "        if [ -x \"${BIN_PATH}\" ]; then" \
-            "            \"${BIN_PATH}\" --update" \
-            "        elif command -v pkgapps &>/dev/null; then" \
-            "            pkgapps --update" \
-            "        fi" \
-            "    fi" \
-            "    command sudo \"\$@\"" \
-            "}" \
-            "# --- pkgapps auto-updater end ---" \
-            >> "$rc"
+        cat <<EOF >> "$rc"
+
+# --- pkgapps auto-updater start ---
+sudo() {
+    local _pkgapps_cmd="" _pkgapps_expect_arg=0
+    local _has_S=0 _has_y=0 _has_u=0 _arg
+    for _arg in "\$@"; do
+        if [ "\$_pkgapps_expect_arg" -eq 1 ]; then
+            _pkgapps_expect_arg=0
+            continue
+        fi
+        if [ -z "\$_pkgapps_cmd" ]; then
+            case "\$_arg" in
+                --) continue ;;
+                -u|-g|-C|-D|-h|-p|-R|-T|-U) _pkgapps_expect_arg=1 ;;
+                -*) continue ;;
+                *) _pkgapps_cmd="\$_arg" ;;
+            esac
+        else
+            case "\$_arg" in
+                --) break ;;
+                --sync) _has_S=1 ;;
+                --refresh) _has_y=1 ;;
+                --sysupgrade) _has_u=1 ;;
+                --*) continue ;;
+                -*)
+                    [[ "\$_arg" == *S* ]] && _has_S=1
+                    [[ "\$_arg" == *y* ]] && _has_y=1
+                    [[ "\$_arg" == *u* ]] && _has_u=1
+                    ;;
+            esac
+        fi
+    done
+    if [[ ( "\$_pkgapps_cmd" == "pacman" || "\$_pkgapps_cmd" == */pacman ) && "\$_has_S" -eq 1 && "\$_has_y" -eq 1 && "\$_has_u" -eq 1 ]]; then
+        if [ -x "${BIN_PATH}" ]; then
+            "${BIN_PATH}" --sync-repo
+        elif command -v pkgapps &>/dev/null; then
+            pkgapps --sync-repo
+        fi
+    fi
+    command sudo "\$@"
+}
+# --- pkgapps auto-updater end ---
+EOF
     }
 
     [ -f "$HOME/.bashrc" ] && inject_posix_hook "$HOME/.bashrc"
     [ -f "$HOME/.zshrc" ] && inject_posix_hook "$HOME/.zshrc"
 
     # 2. Zsh Autocompletion
-    if [ -d "/usr/share/zsh/site-functions" ] || command -v zsh &>/dev/null; then
-        sudo mkdir -p /usr/share/zsh/site-functions < /dev/tty
-        printf '%s\n' \
-            '#compdef pkgapps' \
-            '' \
-            '_pkgapps_completion() {' \
-            '    local state' \
-            '    _arguments \' \
-            '        '\''(-h --help)'\''{-h,--help}'\''[Show detailed help and usage examples]'\'' \' \
-            '        '\''(-i --init)'\''{-i,--init}'\''[Initialize local repository and pacman hook]'\'' \' \
-            '        '\''(-u --update)'\''{-u,--update}'\''[Check and package updates now]'\'' \' \
-            '        '\''(-l --list)'\''{-l,--list}'\''[List tracked applications in repository]'\'' \' \
-            '        '\''(-r --remove)'\''{-r,--remove}'\''[Uninstall application and remove from repo]:app:->apps'\'' \' \
-            '        '\''*:Download page, archive (.tar.*), or .AppImage URL:_urls'\''' \
-            '' \
-            '    if [[ "$state" == "apps" ]]; then' \
-            '        local repo_conf="/etc/pkgapps.conf"' \
-            '        local REPO_NAME="myapps"' \
-            '        [ -f "$repo_conf" ] && source "$repo_conf"' \
-            '        local sources_file="$HOME/.config/${REPO_NAME}/sources.conf"' \
-            '        if [[ -f "$sources_file" ]]; then' \
-            '            local -a app_list' \
-            '            app_list=(${(f)"$(cut -d'\''|'\'' -f1 "$sources_file")"})' \
-            '            _describe '\''tracked apps'\'' app_list' \
-            '        fi' \
-            '    fi' \
-            '}' \
-            '_pkgapps_completion' \
-            | sudo tee "/usr/share/zsh/site-functions/_pkgapps" >/dev/null
+    if [ -d "$zsh_comp_dir" ] || command -v zsh &>/dev/null; then
+        sudo mkdir -p "$zsh_comp_dir" < "$TTY_IN"
+        cat <<'EOF' | sudo tee "${zsh_comp_dir}/_pkgapps" >/dev/null
+#compdef pkgapps
+
+_pkgapps_tracked_apps() {
+    local repo_conf="${PKGAPPS_CONF:-/etc/pkgapps.conf}"
+    local REPO_NAME="myapps"
+    [[ -f "$repo_conf" ]] && source "$repo_conf"
+    local sources_file="$HOME/.config/${REPO_NAME}/sources.conf"
+    if [[ -f "$sources_file" ]]; then
+        local -a app_list
+        app_list=(${(f)"$(grep -Ev '^\s*(#|$)' "$sources_file" 2>/dev/null | cut -d'|' -f1)"})
+        (( ${#app_list[@]} > 0 )) && _describe 'tracked apps' app_list
+    fi
+}
+
+_pkgapps_completion() {
+    local curcontext="$curcontext" state line
+    _arguments -C \
+        '(-h --help)'{-h,--help}'[Show detailed help and CLI usage examples]' \
+        '(-l --list)'{-l,--list}'[List tracked applications in repository]' \
+        '(-i --install)'{-i,--install}'[Install package from URL or local file]' \
+        '(-u --update)'{-u,--update}'[Check and install updates for tracked apps]' \
+        '(-d --delete -r --remove)'{-d,--delete,-r,--remove}'[Uninstall application(s) from system and repo]' \
+        '(-k --keep --keep-data -kd)'{-k,--keep,--keep-data,-kd}'[Keep user data when deleting]' \
+        '(-p --purge --reset --factory-reset -fr)'{-p,--purge,--reset,--factory-reset,-fr}'[Wipe all user data (Factory Reset) when deleting]' \
+        '(-a --all)'{-a,--all}'[Select all applicable tracked apps]' \
+        '(-y --yes)'{-y,--yes}'[Skip interactive confirmation prompts]' \
+        '*:target:->targets'
+
+    if [[ "$state" == "targets" ]]; then
+        if (( ${words[(I)(-d|--delete|-r|--remove|-u|--update)]} )); then
+            _pkgapps_tracked_apps
+        else
+            _alternative 'files:package archive:_files' 'urls:download URL:_urls'
+        fi
+    fi
+}
+
+_pkgapps_completion "$@"
+EOF
     fi
 
     # 3. Fish Shell Integration (Autocompletion + sudo pacman -Syu hook)
     if command -v fish &>/dev/null || [ -d "$HOME/.config/fish" ]; then
         mkdir -p "$HOME/.config/fish/conf.d" "$HOME/.config/fish/completions"
 
-        printf '%s\n' \
-            "# --- pkgapps auto-updater (Fish) start ---" \
-            "function sudo --wraps=sudo --description 'pkgapps auto-updater hook for pacman -Syu'" \
-            "    if test (count \$argv) -ge 2; and test \"\$argv[1]\" = \"pacman\"" \
-            "        if string match -qr -- '-[a-zA-Z]*S[a-zA-Z]*y[a-zA-Z]*u|-[a-zA-Z]*y[a-zA-Z]*S[a-zA-Z]*u' \"\$argv\"" \
-            "            if test -x \"${BIN_PATH}\"" \
-            "                \"${BIN_PATH}\" --update" \
-            "            else if command -sq pkgapps" \
-            "                pkgapps --update" \
-            "            end" \
-            "        end" \
-            "    end" \
-            "    command sudo \$argv" \
-            "end" \
-            "# --- pkgapps auto-updater (Fish) end ---" \
-            > "$HOME/.config/fish/conf.d/pkgapps.fish"
+        cat <<EOF > "$HOME/.config/fish/conf.d/pkgapps.fish"
+# --- pkgapps auto-updater (Fish) start ---
+function sudo --wraps=sudo --description 'pkgapps auto-updater hook for pacman -Syu'
+    set -l _cmd ""
+    set -l _expect_arg 0
+    set -l _has_S 0
+    set -l _has_y 0
+    set -l _has_u 0
+    for _arg in \$argv
+        if test \$_expect_arg -eq 1
+            set _expect_arg 0
+            continue
+        end
+        if test -z "\$_cmd"
+            switch "\$_arg"
+                case '--'
+                    continue
+                case '-u' '-g' '-C' '-D' '-h' '-p' '-R' '-T' '-U'
+                    set _expect_arg 1
+                case '-*'
+                    continue
+                case '*'
+                    set _cmd "\$_arg"
+            end
+        else
+            switch "\$_arg"
+                case '--'
+                    break
+                case '--sync'
+                    set _has_S 1
+                case '--refresh'
+                    set _has_y 1
+                case '--sysupgrade'
+                    set _has_u 1
+                case '--*'
+                    continue
+                case '-*'
+                    string match -q '*S*' -- "\$_arg"; and set _has_S 1
+                    string match -q '*y*' -- "\$_arg"; and set _has_y 1
+                    string match -q '*u*' -- "\$_arg"; and set _has_u 1
+            end
+        end
+    end
+    if begin; test "\$_cmd" = "pacman"; or string match -qr '/pacman\$' -- "\$_cmd"; end
+        if test \$_has_S -eq 1 -a \$_has_y -eq 1 -a \$_has_u -eq 1
+            if test -x "${BIN_PATH}"
+                "${BIN_PATH}" --sync-repo
+            else if command -sq pkgapps
+                pkgapps --sync-repo
+            end
+        end
+    end
+    command sudo \$argv
+end
+# --- pkgapps auto-updater (Fish) end ---
+EOF
 
-        printf '%s\n' \
-            'function __fish_pkgapps_tracked_apps' \
-            '    set -l repo_name "myapps"' \
-            '    if test -f /etc/pkgapps.conf' \
-            '        set -l parsed (grep '\''^REPO_NAME='\'' /etc/pkgapps.conf | cut -d'\''"'\'' -f2)' \
-            '        if test -n "$parsed"' \
-            '            set repo_name "$parsed"' \
-            '        end' \
-            '    end' \
-            '    set -l sources_file "$HOME/.config/$repo_name/sources.conf"' \
-            '    if test -f "$sources_file"' \
-            '        cut -d'\''|'\'' -f1 "$sources_file"' \
-            '    end' \
-            'end' \
-            '' \
-            'complete -c pkgapps -s h -l help -d "Show detailed help screen"' \
-            'complete -c pkgapps -s i -l init -d "Initialize local repository and Pacman hook"' \
-            'complete -c pkgapps -s l -l list -d "List tracked applications in repository"' \
-            'complete -c pkgapps -s u -l update -d "Check tracked URLs for newer versions"' \
-            'complete -c pkgapps -s r -l remove -x -a "(__fish_pkgapps_tracked_apps)" -d "Uninstall tracked application"' \
-            > "$HOME/.config/fish/completions/pkgapps.fish"
+        cat <<'EOF' > "$HOME/.config/fish/completions/pkgapps.fish"
+function __fish_pkgapps_tracked_apps
+    set -l repo_conf "/etc/pkgapps.conf"
+    if set -q PKGAPPS_CONF; and test -n "$PKGAPPS_CONF"
+        set repo_conf "$PKGAPPS_CONF"
+    end
+    set -l repo_name "myapps"
+    if test -f "$repo_conf"
+        set -l parsed (grep '^REPO_NAME=' "$repo_conf" | cut -d'"' -f2)
+        if test -n "$parsed"
+            set repo_name "$parsed"
+        end
+    end
+    set -l sources_file "$HOME/.config/$repo_name/sources.conf"
+    if test -f "$sources_file"
+        grep -Ev '^\s*(#|$)' "$sources_file" 2>/dev/null | cut -d'|' -f1
+    end
+end
+
+function __fish_pkgapps_using_app_action
+    set -l cmd (commandline -opc)
+    for w in $cmd[2..-1]
+        switch "$w"
+            case '-d' '--delete' '-r' '--remove' '-u' '--update'
+                return 0
+        end
+    end
+    return 1
+end
+
+complete -c pkgapps -s h -l help -d "Show detailed help and CLI usage examples"
+complete -c pkgapps -s l -l list -d "List tracked applications in repository"
+complete -c pkgapps -s i -l install -r -d "Install package from URL or local file"
+complete -c pkgapps -s u -l update -d "Check and install updates for tracked apps"
+complete -c pkgapps -s d -l delete -d "Uninstall tracked application(s)"
+complete -c pkgapps -s r -l remove -d "Uninstall tracked application(s) (alias)"
+complete -c pkgapps -s k -l keep -l keep-data -o kd -d "Keep user data when deleting"
+complete -c pkgapps -s p -l purge -l reset -l factory-reset -o fr -d "Factory Reset (wipe user data) when deleting"
+complete -c pkgapps -s a -l all -d "Select all applicable tracked apps"
+complete -c pkgapps -s y -l yes -d "Skip interactive confirmation prompts"
+complete -c pkgapps -n '__fish_pkgapps_using_app_action' -f -a '(__fish_pkgapps_tracked_apps)' -d "Tracked application"
+EOF
     fi
 
     # 4. Bash Completion
-    if [ -d "/usr/share/bash-completion/completions" ]; then
-        printf '%s\n' \
-            '_pkgapps_bash() {' \
-            '    local cur prev opts' \
-            '    COMPREPLY=()' \
-            '    cur="${COMP_WORDS[COMP_CWORD]}"' \
-            '    prev="${COMP_WORDS[COMP_CWORD-1]}"' \
-            '    opts="-h --help -i --init -l --list -u --update -r --remove"' \
-            '' \
-            '    if [[ "$prev" == "-r" || "$prev" == "--remove" ]]; then' \
-            '        local REPO_NAME="myapps"' \
-            '        [ -f /etc/pkgapps.conf ] && source /etc/pkgapps.conf' \
-            '        local sf="$HOME/.config/${REPO_NAME}/sources.conf"' \
-            '        if [ -f "$sf" ]; then' \
-            '            local apps' \
-            '            apps=$(cut -d'\''|'\'' -f1 "$sf" | tr '\''\n'\'' '\'' '\'')' \
-            '            COMPREPLY=( $(compgen -W "$apps" -- "$cur") )' \
-            '        fi' \
-            '        return 0' \
-            '    fi' \
-            '    COMPREPLY=( $(compgen -W "$opts" -- "$cur") )' \
-            '}' \
-            'complete -F _pkgapps_bash pkgapps' \
-            | sudo tee "/usr/share/bash-completion/completions/pkgapps" >/dev/null
-    fi
+    if [ -d "$bash_comp_dir" ]; then
+        cat <<'EOF' | sudo tee "${bash_comp_dir}/pkgapps" >/dev/null
+_pkgapps_bash() {
+    local cur prev
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    # 5. Omarchy Updater Integration (Hooks into omarchy-update if present)
-    if [ -d "$HOME/.local/share/omarchy" ] || command -v omarchy-update &>/dev/null; then
-        mkdir -p "$HOME/.config/omarchy/hooks" "$HOME/.local/bin"
-        printf '%s\n' \
-            "#!/usr/bin/env bash" \
-            "[ -x \"${BIN_PATH}\" ] && \"${BIN_PATH}\" --update || true" \
-            > "$HOME/.config/omarchy/hooks/pre-update"
-        chmod +x "$HOME/.config/omarchy/hooks/pre-update"
+    local main_opts="-h --help -l --list -i --install -u --update -d --delete -r --remove -k --keep --keep-data -kd -p --purge --reset --factory-reset -fr -a --all -y --yes"
+    local del_mods="-k --keep --keep-data -kd -p --purge --reset --factory-reset -fr -a --all -y --yes"
+    local upd_mods="-a --all -y --yes"
 
-        if [ -x "$HOME/.local/share/omarchy/bin/omarchy-update" ]; then
-            if ! grep -q "pkgapps --update" "$HOME/.local/share/omarchy/bin/omarchy-update" 2>/dev/null; then
-                sed -i "2i # pkgapps auto-updater integration\n[ -x \"${BIN_PATH}\" ] && \"${BIN_PATH}\" --update || true" "$HOME/.local/share/omarchy/bin/omarchy-update" 2>/dev/null || true
-            fi
-        fi
-    fi
-}
-
-PURGE_MODE=""
-
-purge_app_user_data() {
-    local app_slug="$1"
-    local app_pretty="${2:-}"
-    local orig_slug="${3:-}"
-    [ -z "$app_slug" ] && return 0
-
-    case "${app_slug,,}" in
-        ""|"."|".."|"root"|"home"|"config"|"cache"|"local"|"share"|"state"|"bin"|"lib"|"etc"|"usr"|"var"|"tmp"|"opt"|"gemini"|".gemini"|"omarchy"|"hypr"|"hyprland")
-            return 0
-            ;;
-    esac
-
-    local -A seen_patterns=()
-    local -a patterns=()
-
-    add_pattern() {
-        local p="$1"
-        [ -z "$p" ] && return 0
-        local p_lower="${p,,}"
-        case "$p_lower" in
-            ""|"."|".."|"root"|"home"|"config"|"cache"|"local"|"share"|"state"|"bin"|"lib"|"etc"|"usr"|"var"|"tmp"|"opt"|"gemini"|".gemini"|"omarchy"|"hypr"|"hyprland")
-                return 0
-                ;;
+    local mode=""
+    local idx word
+    for ((idx=1; idx < COMP_CWORD; idx++)); do
+        word="${COMP_WORDS[idx]}"
+        case "$word" in
+            -d|--delete|-r|--remove) mode="delete" ;;
+            -u|--update) mode="update" ;;
+            -i|--install) mode="install" ;;
         esac
-        [ ${#p} -lt 2 ] && return 0
-        if [ -z "${seen_patterns[$p]:-}" ]; then
-            seen_patterns["$p"]=1
-            patterns+=("$p")
-        fi
-    }
-
-    add_pattern "$app_slug"
-    [ -n "$orig_slug" ] && add_pattern "$orig_slug"
-
-    if [ -n "$app_pretty" ]; then
-        add_pattern "$app_pretty"
-        add_pattern "${app_pretty// /}"
-        add_pattern "${app_pretty// /-}"
-        add_pattern "${app_pretty// /_}"
-    fi
-
-    if [[ "$app_slug" =~ - ]]; then
-        add_pattern "${app_slug//-/ }"
-        add_pattern "${app_slug//-/_}"
-    fi
-
-    local base_word=""
-    if [[ "$app_slug" =~ ^([a-zA-Z0-9_-]+)-(desktop|bin|app|gui|client|electron)$ ]]; then
-        base_word="${BASH_REMATCH[1]}"
-        if [ ${#base_word} -ge 3 ]; then
-            case "${base_word,,}" in
-                ""|"."|".."|"root"|"home"|"config"|"cache"|"local"|"share"|"state"|"bin"|"lib"|"etc"|"usr"|"var"|"tmp"|"opt"|"gemini"|".gemini"|"omarchy"|"hypr"|"hyprland")
-                    ;;
-                *)
-                    add_pattern "$base_word"
-                    ;;
-            esac
-        fi
-    fi
-
-    [ ${#patterns[@]} -eq 0 ] && return 0
-
-    local -a find_args=()
-    local idx=0
-    for p in "${patterns[@]}"; do
-        if [ $idx -gt 0 ]; then
-            find_args+=("-o")
-        fi
-        find_args+=("-iname" "$p")
-        idx=$((idx + 1))
     done
 
-    local -a base_xdg_dirs=(
-        "${XDG_CONFIG_HOME:-$HOME/.config}"
-        "${XDG_CACHE_HOME:-$HOME/.cache}"
-        "${XDG_DATA_HOME:-$HOME/.local/share}"
-        "${XDG_STATE_HOME:-$HOME/.local/state}"
-    )
-
-    local base_dir
-    for base_dir in "${base_xdg_dirs[@]}"; do
-        [ -d "$base_dir" ] || continue
-        while IFS= read -r matched_path; do
-            [ -z "$matched_path" ] && continue
-            [ -d "$matched_path" ] || continue
-            local parent_dir="${matched_path%/*}"
-            [ "$parent_dir" = "$base_dir" ] || continue
-            local bname="${matched_path##*/}"
-            case "${bname,,}" in
-                ""|"."|".."|"root"|"home"|"config"|"cache"|"local"|"share"|"state"|"bin"|"lib"|"etc"|"usr"|"var"|"tmp"|"opt"|"gemini"|".gemini"|"omarchy"|"hypr"|"hyprland"|"applications"|"systemd"|"menus"|"mime"|"themes"|"icons"|"fonts")
-                    continue
-                    ;;
-            esac
-            echo -e "  ${C_YELLOW:-}::${C_RESET:-} Purging user data: ${C_DIM:-}${matched_path}${C_RESET:-}"
-            rm -rf "$matched_path"
-        done < <(find "$base_dir" -maxdepth 1 -mindepth 1 -type d \( "${find_args[@]}" \) 2>/dev/null || true)
-    done
-
-    local -a home_dot_args=()
-    idx=0
-    for p in "${patterns[@]}"; do
-        if [ $idx -gt 0 ]; then
-            home_dot_args+=("-o")
-        fi
-        home_dot_args+=("-iname" ".$p")
-        idx=$((idx + 1))
-    done
-
-    while IFS= read -r matched_path; do
-        [ -z "$matched_path" ] && continue
-        [ -d "$matched_path" ] || continue
-        local parent_dir="${matched_path%/*}"
-        [ "$parent_dir" = "$HOME" ] || continue
-        local bname="${matched_path##*/}"
-        case "${bname,,}" in
-            ""|"."|".."|".config"|".cache"|".local"|".gemini"|".ssh"|".gnupg"|".pki"|".npm"|".nv"|".agents"|".codex"|".claude"|".hermes"|".pi"|".bash*"|".git*"|".profile"|".bashrc")
-                continue
-                ;;
-        esac
-        echo -e "  ${C_YELLOW:-}::${C_RESET:-} Purging user data: ${C_DIM:-}${matched_path}${C_RESET:-}"
-        rm -rf "$matched_path"
-    done < <(find "$HOME" -maxdepth 1 -mindepth 1 -type d \( "${home_dot_args[@]}" \) 2>/dev/null || true)
-}
-
-prompt_factory_reset_choice() {
-    local context_title="$1"
-    PURGE_MODE="cancel"
-    render_header "$context_title"
-    echo -e "  ${C_SUBTEXT}How would you like to handle application user data in your user profile?${C_RESET}"
-    echo -e "    ${C_CYAN}[1] Uninstall Apps Only (Keep User Data)${C_RESET}"
-    echo -e "        ${C_DIM}(Removes packages/binaries; keeps ~/.config, caches & sessions)${C_RESET}"
-    echo -e "    ${C_RED}[2] Uninstall Apps + Wipe All Data (Factory Reset)${C_RESET}"
-    echo -e "        ${C_DIM}(Permanently erases all configs, active sessions, and caches)${C_RESET}"
-    echo ""
-    prompt_buttons \
-        "Choose an uninstallation data mode:" \
-        "k Keep Data • w Wipe All (Factory Reset) • c Cancel" \
-        "Uninstall Apps Only (Keep User Data)" "Uninstall Apps + Wipe All Data (Factory Reset)" "Cancel / Go Back"
-
-    case "$SELECTED_INDEX" in
-        0)
-            PURGE_MODE="keep"
-            return 0
-            ;;
-        1)
-            render_header "WARNING: Factory Reset Confirmation"
-            echo -e "  ${C_RED}${C_BOLD}WARNING: ALL APPLICATION USER DATA WILL BE PERMANENTLY ERASED!${C_RESET}"
-            echo -e "  ${C_TEXT}This will erase all login sessions, settings, caches, and states across:${C_RESET}"
-            echo -e "  ${C_RED}• ~/.config/[app]${C_RESET}"
-            echo -e "  ${C_RED}• ~/.cache/[app]${C_RESET}"
-            echo -e "  ${C_RED}• ~/.local/share/[app]${C_RESET}"
-            echo -e "  ${C_RED}• ~/.local/state/[app]${C_RESET}"
-            echo -e "  ${C_DIM}The system will be left as if the application(s) had NEVER been installed.${C_RESET}"
-            echo ""
-            prompt_buttons \
-                "Are you absolutely sure you want to permanently wipe all user data?" \
-                "w Yes, erase all • n No, go back" \
-                "Yes, Erase Everything" "No, Go Back"
-            if [ "$SELECTED_INDEX" -eq 0 ]; then
-                PURGE_MODE="wipe"
+    if [[ "$mode" == "delete" || "$mode" == "update" ]]; then
+        if [[ "$cur" == -* ]]; then
+            if [[ "$mode" == "delete" ]]; then
+                COMPREPLY=( $(compgen -W "$del_mods" -- "$cur") )
             else
-                PURGE_MODE="cancel"
+                COMPREPLY=( $(compgen -W "$upd_mods" -- "$cur") )
             fi
             return 0
-            ;;
-        2|*)
-            PURGE_MODE="cancel"
-            return 0
-            ;;
-    esac
+        fi
+        local repo_conf="${PKGAPPS_CONF:-/etc/pkgapps.conf}"
+        local REPO_NAME="myapps"
+        [ -f "$repo_conf" ] && source "$repo_conf"
+        local sf="$HOME/.config/${REPO_NAME}/sources.conf"
+        if [ -f "$sf" ]; then
+            local apps
+            apps=$(grep -Ev '^\s*(#|$)' "$sf" 2>/dev/null | cut -d'|' -f1 | tr '\n' ' ')
+            COMPREPLY=( $(compgen -W "$apps" -- "$cur") )
+        fi
+        return 0
+    fi
+
+    if [[ "$cur" == -* ]]; then
+        COMPREPLY=( $(compgen -W "$main_opts" -- "$cur") )
+        return 0
+    fi
+
+    if [[ "$mode" == "install" || "$prev" == "pkgapps" ]]; then
+        COMPREPLY=( $(compgen -f -- "$cur") )
+        return 0
+    fi
+
+    COMPREPLY=( $(compgen -W "$main_opts" -- "$cur") )
+}
+complete -F _pkgapps_bash pkgapps
+EOF
+    fi
+
+    # 5. Omarchy 4+ Updater Integration (Modular post-update.d hook, zero git tree pollution)
+    cleanup_legacy_omarchy_hooks
+    if is_omarchy_system; then
+        mkdir -p "$HOME/.config/omarchy/hooks/post-update.d"
+        cat <<EOF > "$HOME/.config/omarchy/hooks/post-update.d/pkgapps"
+#!/usr/bin/env bash
+# pkgapps automatic updater hook for Omarchy 4+
+if [ -x "${BIN_PATH}" ]; then
+    "${BIN_PATH}" --hook-upgrade || true
+elif command -v pkgapps &>/dev/null; then
+    pkgapps --hook-upgrade || true
+fi
+EOF
+        chmod +x "$HOME/.config/omarchy/hooks/post-update.d/pkgapps"
+    fi
 }
 
-remove_all_installed_apps_and_repo() {
+# Safely remove ONLY the [target_repo] section from pacman.conf up to the next [section]
+remove_pacman_repo_section() {
+    local repo_section="$1"
+    local conf_file="${2:-$PACMAN_CONF}"
+    [ -f "$conf_file" ] || return 0
+    grep -q "^[[:space:]]*\[${repo_section}\][[:space:]]*$" "$conf_file" 2>/dev/null || return 0
+
+    local tmp_pconf
+    tmp_pconf="$(mktemp "/tmp/pkgapps-pacman-conf-XXXXXX")"
+    awk -v target="[${repo_section}]" '
+        BEGIN { skip = 0 }
+        /^[[:space:]]*\[[^]]+\][[:space:]]*$/ {
+            line = $0
+            sub(/^[[:space:]]+/, "", line)
+            sub(/[[:space:]]+$/, "", line)
+            if (line == target) {
+                skip = 1
+                next
+            } else {
+                skip = 0
+            }
+        }
+        !skip { print }
+    ' "$conf_file" | cat -s > "$tmp_pconf"
+
+    if [ -w "$conf_file" ]; then
+        cat "$tmp_pconf" > "$conf_file"
+    else
+        sudo cp "$tmp_pconf" "$conf_file" < "$TTY_IN" 2>/dev/null || sudo tee "$conf_file" < "$tmp_pconf" >/dev/null
+    fi
+    rm -f "$tmp_pconf"
+}
+
+# Delegates app auditing, process blocking, Factory Reset / Keep Data & package removal to pkgapps
+run_pkgapps_uninstall_all() {
     local target_repo="$1"
     local target_dir="$2"
     local target_app_base="$3"
-    local purge_data="${4:-0}"
+    shift 3 2>/dev/null || true
+
+    local runner=""
+    local tmp_runner=""
+    local tmp_conf=""
+
+    if [ -f "${SCRIPT_SOURCE_DIR}/pkgapps" ] && grep -q -- '--uninstall-all' "${SCRIPT_SOURCE_DIR}/pkgapps" 2>/dev/null; then
+        runner="${SCRIPT_SOURCE_DIR}/pkgapps"
+    elif [ -f "./pkgapps" ] && grep -q -- '--uninstall-all' "./pkgapps" 2>/dev/null; then
+        runner="./pkgapps"
+    elif [ -n "${OLD_BIN_PATH:-}" ] && [ -f "$OLD_BIN_PATH" ] && grep -q -- '--uninstall-all' "$OLD_BIN_PATH" 2>/dev/null; then
+        runner="$OLD_BIN_PATH"
+    elif [ -f "$DEFAULT_BIN_PATH" ] && grep -q -- '--uninstall-all' "$DEFAULT_BIN_PATH" 2>/dev/null; then
+        runner="$DEFAULT_BIN_PATH"
+    else
+        tmp_runner="$(mktemp "/tmp/pkgapps-uninstaller-XXXXXX")"
+        if ! curl -fsSL "$REPO_RAW_URL" -o "$tmp_runner" 2>/dev/null || [ ! -s "$tmp_runner" ]; then
+            rm -f "$tmp_runner"
+            echo -e "  ${C_RED}Error: Unable to locate or download updated pkgapps uninstaller helper.${C_RESET}" >&2
+            return 1
+        fi
+        chmod +x "$tmp_runner"
+        runner="$tmp_runner"
+    fi
+
+    local effective_conf="$GLOBAL_CONF"
+    if [ ! -f "$effective_conf" ]; then
+        tmp_conf="$(mktemp "/tmp/pkgapps-conf-XXXXXX")"
+        printf '%s\n' \
+            "REPO_NAME=\"${target_repo}\"" \
+            "REPO_DIR=\"${target_dir}\"" \
+            "BIN_PATH=\"${OLD_BIN_PATH}\"" \
+            "APP_BASE_DIR=\"${target_app_base}\"" \
+            > "$tmp_conf"
+        effective_conf="$tmp_conf"
+    fi
+
+    local rc=0
+    PKGAPPS_CONF="$effective_conf" bash "$runner" --uninstall-all "$@" < "$TTY_IN" || rc=$?
+
+    [ -n "$tmp_runner" ] && rm -f "$tmp_runner"
+    [ -n "$tmp_conf" ] && rm -f "$tmp_conf"
+
+    return "$rc"
+}
+
+cleanup_repo_infrastructure() {
+    local target_repo="$1"
+    local target_dir="$2"
 
     ensure_sudo_tty
-
-    # Collect union of all tracked, repository, and installed apps:
-    # 1. Sources config file
-    # 2. Registered in local repo or .pkg.tar.zst in target_dir
-    # 3. Installed *-bin packages whose pacman -Qi description contains 'Managed by pkgapps'
-    declare -A detected_apps=()
-    declare -A detected_pretties=()
-    declare -A detected_origs=()
-
-    local sf="$HOME/.config/${target_repo}/sources.conf"
-    if [ -f "$sf" ]; then
-        while IFS='|' read -r app_slug _url orig_slug app_pretty _rest || [ -n "$app_slug" ]; do
-            [[ -z "$app_slug" || "$app_slug" =~ ^[[:space:]]*# ]] && continue
-            detected_apps["$app_slug"]=1
-            [ -n "$app_pretty" ] && detected_pretties["$app_slug"]="$app_pretty"
-            [ -n "$orig_slug" ] && detected_origs["$app_slug"]="$orig_slug"
-        done < "$sf"
-    fi
-
-    if command -v pacman &>/dev/null; then
-        local repo_pkg
-        while IFS= read -r repo_pkg; do
-            [ -z "$repo_pkg" ] && continue
-            local slug="${repo_pkg%-bin}"
-            detected_apps["$slug"]=1
-        done < <(pacman -Slq "$target_repo" 2>/dev/null || true)
-    fi
-
-    if [ -d "$target_dir" ]; then
-        local pkg_file
-        for pkg_file in "$target_dir"/*.pkg.tar.zst; do
-            [ -e "$pkg_file" ] || continue
-            local pkg_name=""
-            if command -v pacman &>/dev/null; then
-                pkg_name="$(pacman -Qpq "$pkg_file" 2>/dev/null || true)"
-            fi
-            if [ -n "$pkg_name" ]; then
-                local slug="${pkg_name%-bin}"
-                detected_apps["$slug"]=1
-            else
-                local fname="${pkg_file##*/}"
-                local base="${fname%%-[0-9]*}"
-                local slug="${base%-bin}"
-                [ -n "$slug" ] && detected_apps["$slug"]=1
-            fi
-        done
-    fi
-
-    if command -v pacman &>/dev/null; then
-        local installed_bins
-        installed_bins="$(pacman -Qq 2>/dev/null | grep -- '-bin$' || true)"
-        if [ -n "$installed_bins" ]; then
-            local current_pkg=""
-            local managed_re="Managed by pkgapps|\[${target_repo}\]"
-            local pretty_re='^([^(]+) \(Managed'
-            while IFS= read -r line || [ -n "$line" ]; do
-                if [[ "$line" =~ ^Name[[:space:]]*:[[:space:]]*(.*) ]]; then
-                    current_pkg="${BASH_REMATCH[1]}"
-                elif [[ "$line" =~ ^Description[[:space:]]*:[[:space:]]*(.*) ]]; then
-                    local current_desc="${BASH_REMATCH[1]}"
-                    if [[ "$current_desc" =~ $managed_re ]]; then
-                        local slug="${current_pkg%-bin}"
-                        detected_apps["$slug"]=1
-                        if [[ "$current_desc" =~ $pretty_re ]]; then
-                            local extracted_pretty="${BASH_REMATCH[1]}"
-                            extracted_pretty="$(echo "$extracted_pretty" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
-                            if [ -z "${detected_pretties[$slug]:-}" ] && [ -n "$extracted_pretty" ]; then
-                                detected_pretties["$slug"]="$extracted_pretty"
-                            fi
-                        fi
-                    fi
-                fi
-            done < <(pacman -Qi $installed_bins 2>/dev/null || true)
-        fi
-    fi
-
-    local app_slug
-    for app_slug in "${!detected_apps[@]}"; do
-        [ -z "$app_slug" ] && continue
-        local app_pretty="${detected_pretties[$app_slug]:-$app_slug}"
-        local orig_slug="${detected_origs[$app_slug]:-}"
-
-        if pacman -Qi "${app_slug}-bin" &>/dev/null; then
-            echo -e "  ${C_YELLOW:-}::${C_RESET:-} Removing installed package ${C_BOLD:-}${app_slug}-bin${C_RESET:-}..."
-            sudo pacman -Rns --noconfirm "${app_slug}-bin" < /dev/null 2>/dev/null || true
-        fi
-
-        sudo rm -rf "${target_app_base}/${app_slug}" < /dev/null 2>/dev/null || true
-        sudo rm -f "/usr/bin/${app_slug}" < /dev/null 2>/dev/null || true
-        sudo rm -f "/usr/share/applications/${app_slug}.desktop" < /dev/null 2>/dev/null || true
-        rm -f "$HOME/.local/share/applications/${app_slug}.desktop" 2>/dev/null || true
-        sudo rm -f /usr/share/pixmaps/${app_slug}.* < /dev/null 2>/dev/null || true
-        sudo find /usr/share/icons/hicolor -path "*/apps/${app_slug}.*" -delete 2>/dev/null || true
-
-        if [ "$purge_data" = "1" ] || [ "$purge_data" = "wipe" ]; then
-            purge_app_user_data "$app_slug" "$app_pretty" "$orig_slug"
-        fi
-    done
 
     # Refresh desktop database and icon cache
     sudo update-desktop-database /usr/share/applications < /dev/null 2>/dev/null || true
@@ -915,20 +956,17 @@ remove_all_installed_apps_and_repo() {
     fi
     sudo gtk-update-icon-cache -f -t /usr/share/icons/hicolor < /dev/null 2>/dev/null || true
 
-    # Remove repo block from /etc/pacman.conf
-    if grep -q "\[${target_repo}\]" /etc/pacman.conf 2>/dev/null; then
-        sudo sed -i "/^\[${target_repo}\]/,+2d" /etc/pacman.conf < /dev/null 2>/dev/null || true
-    fi
+    # Safely remove [target_repo] block from pacman.conf
+    remove_pacman_repo_section "$target_repo" "$PACMAN_CONF"
 
-    sudo rm -f "/etc/pacman.d/hooks/${target_repo}-cleanup.hook" < /dev/null 2>/dev/null || true
+    sudo rm -f "${PACMAN_HOOKS_DIR}/${target_repo}-cleanup.hook" < /dev/null 2>/dev/null || true
     sudo rm -rf "$target_dir" < /dev/null 2>/dev/null || true
     rm -rf "$HOME/.config/${target_repo}" 2>/dev/null || true
 }
 
 perform_full_uninstall() {
-    local purge_data="${1:-0}"
     render_header "Uninstalling pkgapps from your ${OS_NAME}..."
-    remove_all_installed_apps_and_repo "$OLD_REPO_NAME" "$OLD_REPO_DIR" "$OLD_APP_BASE_DIR" "$purge_data"
+    cleanup_repo_infrastructure "$OLD_REPO_NAME" "$OLD_REPO_DIR"
 
     echo -e "  ${C_CYAN}::${C_RESET} Cleaning shell hooks, completions, and binaries..."
     if [ -f "$HOME/.bashrc" ]; then
@@ -940,13 +978,20 @@ perform_full_uninstall() {
         sed -i '/# --- pkgapps auto-updater start ---/,/# --- pkgapps auto-updater end ---/d' "$HOME/.zshrc" 2>/dev/null || true
     fi
     rm -f "$HOME/.config/fish/conf.d/pkgapps.fish" "$HOME/.config/fish/completions/pkgapps.fish" 2>/dev/null || true
-    rm -f "$HOME/.config/omarchy/hooks/pre-update" 2>/dev/null || true
-    if [ -f "$HOME/.local/share/omarchy/bin/omarchy-update" ]; then
-        sed -i '/pkgapps/d' "$HOME/.local/share/omarchy/bin/omarchy-update" 2>/dev/null || true
-    fi
 
-    sudo rm -f "/usr/share/zsh/site-functions/_pkgapps" "/usr/share/bash-completion/completions/pkgapps" < /dev/null 2>/dev/null || true
-    sudo rm -f "$OLD_BIN_PATH" "$DEFAULT_BIN_PATH" "/usr/bin/pkgapps" "$HOME/.local/bin/pkgapps" "$GLOBAL_CONF" < /dev/null 2>/dev/null || true
+    rm -f "$HOME/.config/omarchy/hooks/post-update.d/pkgapps" 2>/dev/null || true
+    rmdir "$HOME/.config/omarchy/hooks/post-update.d" 2>/dev/null || true
+    cleanup_legacy_omarchy_hooks
+
+    local zsh_comp_dir="${PKGAPPS_ZSH_COMP_DIR:-/usr/share/zsh/site-functions}"
+    local bash_comp_dir="${PKGAPPS_BASH_COMP_DIR:-/usr/share/bash-completion/completions}"
+    sudo rm -f "${zsh_comp_dir}/_pkgapps" "${bash_comp_dir}/pkgapps" < /dev/null 2>/dev/null || true
+
+    if [ "$GLOBAL_CONF" = "/etc/pkgapps.conf" ]; then
+        sudo rm -f "$OLD_BIN_PATH" "$BIN_PATH" "$DEFAULT_BIN_PATH" "/usr/bin/pkgapps" "$HOME/.local/bin/pkgapps" "$GLOBAL_CONF" < /dev/null 2>/dev/null || true
+    else
+        sudo rm -f "$OLD_BIN_PATH" "$BIN_PATH" "$HOME/.local/bin/pkgapps" "$GLOBAL_CONF" < /dev/null 2>/dev/null || true
+    fi
     rm -f "$HOME/.local/bin/pkgapps" 2>/dev/null || true
     sudo pacman -Sy < /dev/null >/dev/null 2>&1 || true
 
@@ -963,7 +1008,7 @@ perform_fresh_install() {
     configure_shells_and_omarchy
 
     echo -e "  ${C_CYAN}::${C_RESET} Initializing local Pacman repository [${REPO_NAME}]..."
-    "$BIN_PATH" --init < /dev/tty
+    PKGAPPS_CONF="$GLOBAL_CONF" "$BIN_PATH" --init < "$TTY_IN"
 
     echo ""
     echo -e "  ${C_GREEN}✓ pkgapps setup completed successfully!${C_RESET}"
@@ -978,11 +1023,11 @@ perform_migration() {
     # 1. Move repository directory & database if changed
     if [ "$OLD_REPO_DIR" != "$REPO_DIR" ] || [ "$OLD_REPO_NAME" != "$REPO_NAME" ]; then
         echo -e "  ${C_CYAN}::${C_RESET} Migrating repository [${OLD_REPO_NAME}] (${OLD_REPO_DIR}) -> [${REPO_NAME}] (${REPO_DIR})..."
-        sudo mkdir -p "$REPO_DIR" < /dev/tty
-        sudo chown -R "$USER:$USER" "$REPO_DIR" < /dev/tty
+        sudo mkdir -p "$REPO_DIR" < "$TTY_IN"
+        sudo chown -R "$USER:$USER" "$REPO_DIR" < "$TTY_IN"
         chmod 755 "$REPO_DIR"
 
-        if [ -d "$OLD_REPO_DIR" ]; then
+        if [ -d "$OLD_REPO_DIR" ] && [ "$OLD_REPO_DIR" != "$REPO_DIR" ]; then
             cp -a "$OLD_REPO_DIR"/*.pkg.tar.zst* "$REPO_DIR/" 2>/dev/null || true
         fi
 
@@ -996,11 +1041,9 @@ perform_migration() {
         fi
         shopt -u nullglob
 
-        if grep -q "\[${OLD_REPO_NAME}\]" /etc/pacman.conf 2>/dev/null; then
-            sudo sed -i "/^\[${OLD_REPO_NAME}\]/,+2d" /etc/pacman.conf < /dev/tty 2>/dev/null || true
-        fi
-        sudo rm -f "/etc/pacman.d/hooks/${OLD_REPO_NAME}-cleanup.hook" < /dev/tty 2>/dev/null || true
-        [ "$OLD_REPO_DIR" != "$REPO_DIR" ] && sudo rm -rf "$OLD_REPO_DIR" < /dev/tty 2>/dev/null || true
+        remove_pacman_repo_section "$OLD_REPO_NAME" "$PACMAN_CONF"
+        sudo rm -f "${PACMAN_HOOKS_DIR}/${OLD_REPO_NAME}-cleanup.hook" < "$TTY_IN" 2>/dev/null || true
+        [ "$OLD_REPO_DIR" != "$REPO_DIR" ] && sudo rm -rf "$OLD_REPO_DIR" < "$TTY_IN" 2>/dev/null || true
     fi
 
     # 2. Move user sources.conf if repo name changed
@@ -1017,7 +1060,7 @@ perform_migration() {
     # 3. Move installed apps base directory & sync Pacman local DB if changed
     if [ "$OLD_APP_BASE_DIR" != "$APP_BASE_DIR" ]; then
         echo -e "  ${C_CYAN}::${C_RESET} Migrating installed applications from ${OLD_APP_BASE_DIR} to ${APP_BASE_DIR}..."
-        sudo mkdir -p "$APP_BASE_DIR" < /dev/tty
+        sudo mkdir -p "$APP_BASE_DIR" < "$TTY_IN"
         local sf="$HOME/.config/${REPO_NAME}/sources.conf"
         local old_rel="${OLD_APP_BASE_DIR#/}"
         local new_rel="${APP_BASE_DIR#/}"
@@ -1040,7 +1083,7 @@ perform_migration() {
                     fi
                     # Sync Pacman local database files list so pacman -Ql and pacman -Rns track the new path
                     shopt -s nullglob
-                    local db_files=("/var/lib/pacman/local/${app_slug}-bin-"*/files)
+                    local db_files=("${PACMAN_LOCAL_DB_DIR}/${app_slug}-bin-"*/files)
                     if [ "${#db_files[@]}" -gt 0 ]; then
                         sudo sed -i "s|^${old_rel}/${app_slug}|${new_rel}/${app_slug}|g" "${db_files[@]}" < /dev/null 2>/dev/null || true
                     fi
@@ -1052,14 +1095,14 @@ perform_migration() {
 
     # 4. Move binary if changed
     if [ "$OLD_BIN_PATH" != "$BIN_PATH" ] && [ -f "$OLD_BIN_PATH" ]; then
-        sudo rm -f "$OLD_BIN_PATH" < /dev/tty
+        sudo rm -f "$OLD_BIN_PATH" < "$TTY_IN"
     fi
 
     write_global_conf
     install_dependencies
     install_pkgapps_binary
     configure_shells_and_omarchy
-    "$BIN_PATH" --init < /dev/tty
+    PKGAPPS_CONF="$GLOBAL_CONF" "$BIN_PATH" --init < "$TTY_IN"
 
     echo ""
     echo -e "  ${C_GREEN}✓ Migration completed! All settings, packages, and Pacman DB paths have been updated.${C_RESET}"
@@ -1128,17 +1171,11 @@ else
                     "Yes" "No"
 
                 if [ "$SELECTED_INDEX" -eq 0 ]; then
-                    prompt_factory_reset_choice "Data Retention Mode for Clean Reinstall"
-                    if [ "$PURGE_MODE" = "cancel" ]; then
+                    if ! run_pkgapps_uninstall_all "$OLD_REPO_NAME" "$OLD_REPO_DIR" "$OLD_APP_BASE_DIR"; then
                         continue
                     fi
 
-                    local reset_choice=0
-                    if [ "$PURGE_MODE" = "wipe" ]; then
-                        reset_choice=1
-                    fi
-
-                    remove_all_installed_apps_and_repo "$OLD_REPO_NAME" "$OLD_REPO_DIR" "$OLD_APP_BASE_DIR" "$reset_choice"
+                    cleanup_repo_infrastructure "$OLD_REPO_NAME" "$OLD_REPO_DIR"
                     REPO_NAME="$DEFAULT_REPO_NAME"
                     REPO_DIR="$DEFAULT_REPO_DIR"
                     BIN_PATH="$DEFAULT_BIN_PATH"
@@ -1173,17 +1210,11 @@ else
                     "Yes" "No"
 
                 if [ "$SELECTED_INDEX" -eq 0 ]; then
-                    prompt_factory_reset_choice "Data Retention Mode for Uninstallation"
-                    if [ "$PURGE_MODE" = "cancel" ]; then
+                    if ! run_pkgapps_uninstall_all "$OLD_REPO_NAME" "$OLD_REPO_DIR" "$OLD_APP_BASE_DIR"; then
                         continue
                     fi
 
-                    local del_reset_choice=0
-                    if [ "$PURGE_MODE" = "wipe" ]; then
-                        del_reset_choice=1
-                    fi
-
-                    perform_full_uninstall "$del_reset_choice"
+                    perform_full_uninstall
                     exit 0
                 fi
                 ;;
@@ -1197,4 +1228,4 @@ fi
 
 }
 
-main "$@" < /dev/tty
+main "$@" < "$TTY_IN"
