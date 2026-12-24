@@ -17,10 +17,10 @@
 - [x] Checkpoint 2: Full tests + `compileall` + `/ponytail-review` + `/deslop` + `/verification-before-completion` + `/handoff` #1
 
 ## Fase 3: Safe Extraction, Binary Detection & Icon Detection *(Block 2)*
-- [ ] Task 3.1: `asar.py`, `extract.py` (anti tar-slip, AppImage Type 2 ELF offset + `unsquashfs`) + TDD tests
-- [ ] Task 3.2: `detect_binary.py` (Antigravity 2.42+/2.43+ & JetBrains regressions) + TDD tests `[parallel with 3.3]`
-- [ ] Task 3.3: `detect_icon.py` (ASAR/linux/desktop priority, magic bytes, pinned icons) + TDD tests `[parallel with 3.2]`
-- [ ] Checkpoint 3
+- [x] Task 3.1: `asar.py`, `extract.py` (anti tar-slip, AppImage Type 2 ELF offset + `unsquashfs`) + TDD tests
+- [x] Task 3.2: `detect_binary.py` (Antigravity 2.42+/2.43+ & JetBrains regressions) + TDD tests `[parallel with 3.3]`
+- [x] Task 3.3: `detect_icon.py` (ASAR/linux/desktop priority, magic bytes, pinned icons) + TDD tests `[parallel with 3.2]`
+- [x] Checkpoint 3
 
 ## Fase 4: Packaging, FreeDesktop & Atomic Repo Transactions *(Block 2)*
 - [ ] Task 4.1: `desktop.py`, `pkgbuild.py` (escaped fields, `chrome-sandbox` `0755`, AppImage wrapper) + TDD tests
