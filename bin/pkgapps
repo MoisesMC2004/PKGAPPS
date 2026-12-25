@@ -1,18 +1,27 @@
 #!/usr/bin/python3
-"""Executable launcher resolving installed /usr/local/lib/pkgapps or local ../src."""
+"""Executable launcher resolving PKGAPPS_LIB_DIR, sibling lib/pkgapps, local src, or /usr/local/lib/pkgapps."""
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
+_SCRIPT_PREFIX = Path(__file__).resolve().parent.parent
+_ENV_LIB = os.environ.get("PKGAPPS_LIB_DIR")
+_SIBLING_LIB = _SCRIPT_PREFIX / "lib" / "pkgapps"
+_LOCAL_SRC = _SCRIPT_PREFIX / "src"
 _INSTALLED_LIB = Path("/usr/local/lib/pkgapps")
-_LOCAL_SRC = Path(__file__).resolve().parent.parent / "src"
 
-if _LOCAL_SRC.is_dir() and (_LOCAL_SRC / "pkgapps").is_dir():
-    sys.path.insert(0, str(_LOCAL_SRC))
-elif _INSTALLED_LIB.is_dir():
-    sys.path.insert(0, str(_INSTALLED_LIB))
+for candidate in (
+    Path(_ENV_LIB) if _ENV_LIB else None,
+    _SIBLING_LIB,
+    _LOCAL_SRC,
+    _INSTALLED_LIB,
+):
+    if candidate is not None and (candidate / "pkgapps").is_dir():
+        sys.path.insert(0, str(candidate))
+        break
 
 from pkgapps.cli import main
 

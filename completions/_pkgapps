@@ -1,0 +1,63 @@
+#compdef pkgapps
+
+_pkgapps_tracked_apps() {
+    local repo_conf="${PKGAPPS_CONF:-/etc/pkgapps.conf}"
+    local repo_name="myapps"
+    if [[ -f "$repo_conf" ]]; then
+        local parsed
+        parsed="$(sed -nE 's/^REPO_NAME="?([a-z0-9][a-z0-9._-]*)"?[[:space:]]*$/\1/p' "$repo_conf" | head -n 1)"
+        [[ -n "$parsed" ]] && repo_name="$parsed"
+    fi
+    local cfg_dir="${XDG_CONFIG_HOME:-$HOME/.config}/${repo_name}"
+    local state_file="${cfg_dir}/state.json"
+    local sources_file="${cfg_dir}/sources.conf"
+    local -a app_list
+    if [[ -f "$state_file" && -x /usr/bin/python3 ]]; then
+        app_list=(${(f)"$(/usr/bin/python3 -c '
+import json, sys
+try:
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+    apps = data.get("apps", {}) if isinstance(data, dict) else {}
+    for slug in sorted(apps):
+        print(slug)
+except (OSError, ValueError):
+    pass
+' "$state_file")"})
+    elif [[ -f "$sources_file" ]]; then
+        app_list=(${(f)"$(grep -Ev '^[[:space:]]*(#|$)' "$sources_file" | cut -d'|' -f1)"})
+    fi
+    (( ${#app_list[@]} > 0 )) && _describe 'tracked apps' app_list
+}
+
+_pkgapps_completion() {
+    local curcontext="$curcontext" state line
+    _arguments -C \
+        '(-h --help)'{-h,--help}'[Show help and CLI usage]' \
+        '(-l --list)'{-l,--list}'[List tracked applications]' \
+        '(-i --install)'{-i,--install}'[Install package from URL or local file]' \
+        '(-u --update)'{-u,--update}'[Check and update tracked apps]' \
+        '(-d --delete -r --remove)'{-d,--delete,-r,--remove}'[Uninstall application(s)]' \
+        '(-k --keep --keep-data -kd -dk)'{-k,--keep,--keep-data,-kd,-dk}'[Keep user data when deleting]' \
+        '(-p --purge --reset --factory-reset -fr -dp -pd)'{-p,--purge,--reset,--factory-reset,-fr,-dp,-pd}'[Factory Reset user data when deleting]' \
+        '(-a --all)'{-a,--all}'[Select all tracked apps]' \
+        '(-y --yes --noconfirm)'{-y,--yes,--noconfirm}'[Skip interactive confirmation prompts]' \
+        '--init[Verify dependencies and migrate legacy config]' \
+        '(--sync-db --sync-repo)'{--sync-db,--sync-repo}'[Reconcile local DB and sync only repo]' \
+        '--refresh-icon[Re-detect icon instead of reusing pinned cache]' \
+        '--force-check[Re-inspect unversioned/remote artifacts]' \
+        '--allow-http[Permit plain http:// URLs and redirects]' \
+        '--suid-sandbox[Apply 4755 SUID to verified ELF chrome-sandbox]' \
+        '--debug[Enable debug logging]' \
+        '--verbose[Enable verbose info logging]' \
+        '*:target:->targets'
+
+    if [[ "$state" == "targets" ]]; then
+        if (( ${words[(I)(-d|--delete|-r|--remove|-u|--update)]} )); then
+            _pkgapps_tracked_apps
+        else
+            _alternative 'files:package archive:_files' 'urls:download URL:_urls'
+        fi
+    fi
+}
+
+_pkgapps_completion "$@"
