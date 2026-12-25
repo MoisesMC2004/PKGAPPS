@@ -28,9 +28,9 @@
 - [x] Checkpoint 4 + `/handoff` #2
 
 ## Fase 5: Process Guard, Keyring & Hardened Factory Reset *(Block 3)*
-- [ ] Task 5.1: `procs.py`, `keyring.py` + TDD tests `[parallel with 4.2]`
-- [ ] Task 5.2: `footprint.py` (system siblings, no `VENDOR_INFRA_DIRS`, `realpath`) + TDD tests
-- [ ] Checkpoint 5
+- [x] Task 5.1: `procs.py`, `keyring.py` + TDD tests `[parallel with 4.2]`
+- [x] Task 5.2: `footprint.py` (system siblings, no `VENDOR_INFRA_DIRS`, `realpath`) + TDD tests
+- [x] Checkpoint 5
 
 ## Fase 6: Workflows, CLI & Decoupled TUI *(Block 3)*
 - [ ] Task 6.1: `workflows.py` (`Prompter` protocol, exact failure exits, silent `HookRemove`, `SyncDb`) + TDD tests
