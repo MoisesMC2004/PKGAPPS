@@ -33,9 +33,9 @@
 - [x] Checkpoint 5
 
 ## Fase 6: Workflows, CLI & Decoupled TUI *(Block 3)*
-- [ ] Task 6.1: `workflows.py` (`Prompter` protocol, exact failure exits, silent `HookRemove`, `SyncDb`) + TDD tests
-- [ ] Task 6.2: `cli.py`, `tui.py`, `bin/pkgapps` + TDD tests
-- [ ] Checkpoint 6 + `/handoff` #3
+- [x] Task 6.1: `workflows.py` (`Prompter` protocol, exact failure exits, silent `HookRemove`, `SyncDb`) + TDD tests
+- [x] Task 6.2: `cli.py`, `tui.py`, `bin/pkgapps` + TDD tests
+- [x] Checkpoint 6 + `/handoff` #3
 
 ## Fase 7: Installer, Docs & Controlled Live Cutover *(Block 3)*
 - [ ] Task 7.1: Hardened `install.sh` (atomic deploy, clean legacy `sudo()`, drop `libsecret`, strict path validation) + `completions/*` + TDD tests
