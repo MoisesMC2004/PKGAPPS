@@ -38,6 +38,6 @@
 - [x] Checkpoint 6 + `/handoff` #3
 
 ## Fase 7: Installer, Docs & Controlled Live Cutover *(Block 3)*
-- [ ] Task 7.1: Hardened `install.sh` (atomic deploy, clean legacy `sudo()`, drop `libsecret`, strict path validation) + `completions/*` + TDD tests
-- [ ] Task 7.2: Update `README.md`, `CHANGELOG.md`, retire legacy `./pkgapps`
+- [x] Task 7.1: Hardened `install.sh` (atomic deploy, clean legacy `sudo()`, drop `libsecret`, strict path validation) + `completions/*` + TDD tests
+- [x] Task 7.2: Update `README.md`, `CHANGELOG.md`, retire legacy `./pkgapps`
 - [ ] Task 7.3: Explicit user approval → merge, run `install.sh` update, run `pkgapps --sync-db`, read-only live checks

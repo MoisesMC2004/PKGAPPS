@@ -55,7 +55,7 @@ curl -fsSL https://raw.githubusercontent.com/MoisesMC2004/PKGAPPS/master/install
 | `pkgapps -u [app...]`<br>`pkgapps --update [app...]` | Check and update tracked apps |
 | `pkgapps -d [app...]`<br>`pkgapps --delete`, `-r`, `--remove` | Uninstall tracked app(s) |
 | `-k`, `--keep`, `--keep-data`, `-kd`, `-dk` | Delete app while keeping `$HOME` user data (implies delete when passed alone) |
-| `-p`, `--purge`, `--reset`, `--factory-reset`, `-fr`, `-dp`, `-pd` | Delete app with hardened Factory Reset (implies delete when passed alone) |
+| `-p`, `--purge`, `--reset`, `--factory-reset`, `--wipe`, `-fr`, `-dp`, `-pd` | Delete app with hardened Factory Reset (implies delete when passed alone) |
 | `-a`, `--all` | Select all tracked apps |
 | `-y`, `--yes`, `--noconfirm` | Skip interactive confirmations |
 | `pkgapps -l`, `--list` | List tracked apps, versions, formats, and sources |

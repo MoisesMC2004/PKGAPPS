@@ -38,7 +38,7 @@ _pkgapps_completion() {
         '(-u --update)'{-u,--update}'[Check and update tracked apps]' \
         '(-d --delete -r --remove)'{-d,--delete,-r,--remove}'[Uninstall application(s)]' \
         '(-k --keep --keep-data -kd -dk)'{-k,--keep,--keep-data,-kd,-dk}'[Keep user data when deleting]' \
-        '(-p --purge --reset --factory-reset -fr -dp -pd)'{-p,--purge,--reset,--factory-reset,-fr,-dp,-pd}'[Factory Reset user data when deleting]' \
+        '(-p --purge --reset --factory-reset --wipe -fr -dp -pd)'{-p,--purge,--reset,--factory-reset,--wipe,-fr,-dp,-pd}'[Factory Reset user data when deleting]' \
         '(-a --all)'{-a,--all}'[Select all tracked apps]' \
         '(-y --yes --noconfirm)'{-y,--yes,--noconfirm}'[Skip interactive confirmation prompts]' \
         '--init[Verify dependencies and migrate legacy config]' \

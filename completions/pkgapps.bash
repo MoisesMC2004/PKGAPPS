@@ -34,8 +34,8 @@ _pkgapps_bash() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    local main_opts="-h --help -l --list -i --install -u --update -d --delete -r --remove -k --keep --keep-data -kd -dk -p --purge --reset --factory-reset -fr -dp -pd -a --all -y --yes --noconfirm --init --sync-db --sync-repo --refresh-icon --force-check --allow-http --suid-sandbox --debug --verbose"
-    local del_mods="-k --keep --keep-data -kd -dk -p --purge --reset --factory-reset -fr -dp -pd -a --all -y --yes --noconfirm --debug --verbose"
+    local main_opts="-h --help -l --list -i --install -u --update -d --delete -r --remove -k --keep --keep-data -kd -dk -p --purge --reset --factory-reset --wipe -fr -dp -pd -a --all -y --yes --noconfirm --init --sync-db --sync-repo --refresh-icon --force-check --allow-http --suid-sandbox --debug --verbose"
+    local del_mods="-k --keep --keep-data -kd -dk -p --purge --reset --factory-reset --wipe -fr -dp -pd -a --all -y --yes --noconfirm --debug --verbose"
     local upd_mods="-a --all -y --yes --noconfirm --refresh-icon --force-check --allow-http --suid-sandbox --debug --verbose"
 
     local mode=""
