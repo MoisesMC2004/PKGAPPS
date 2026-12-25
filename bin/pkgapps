@@ -1,0 +1,20 @@
+#!/usr/bin/python3
+"""Executable launcher resolving installed /usr/local/lib/pkgapps or local ../src."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+_INSTALLED_LIB = Path("/usr/local/lib/pkgapps")
+_LOCAL_SRC = Path(__file__).resolve().parent.parent / "src"
+
+if _LOCAL_SRC.is_dir() and (_LOCAL_SRC / "pkgapps").is_dir():
+    sys.path.insert(0, str(_LOCAL_SRC))
+elif _INSTALLED_LIB.is_dir():
+    sys.path.insert(0, str(_INSTALLED_LIB))
+
+from pkgapps.cli import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,14 +1,8 @@
-"""Module entrypoint (`python3 -m pkgapps`). CLI wiring lands in Phase 6."""
+"""Module entrypoint (`python3 -m pkgapps`)."""
 
 from __future__ import annotations
 
-import sys
-
-
-def main() -> int:
-    print("pkgapps v2 CLI is not yet wired (Phase 6).", file=sys.stderr)
-    return 1
-
+from pkgapps.cli import main
 
 if __name__ == "__main__":
     raise SystemExit(main())
